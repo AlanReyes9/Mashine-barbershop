@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Cita } from "../lib/citas.ts";
 import { textoDia, textoHora } from "../lib/horario.ts";
-import { COMISION, numeroCompleto, type Servicio } from "../lib/negocio.ts";
+import { numeroCompleto, type Servicio } from "../lib/negocio.ts";
 import { api, type ErrorAPI } from "./api.ts";
 
 type Props = { fechas: string[]; paypal: string | null; servicios: Servicio[]; abierta: boolean; telefono: string };
@@ -59,7 +59,6 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
   const [enviando, setEnviando] = useState(false);
   const [cita, setCita] = useState<Cita | null>(null);
   const [vuelta, setVuelta] = useState(0);
-  const [cambio, setCambio] = useState(0);
   const titulo = useRef<HTMLHeadingElement>(null);
 
   const servicio = servicios.find((s) => s.id === servicioId)!;
@@ -94,11 +93,6 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
       vigente = false;
     };
   }, [servicioId, fecha, vuelta, disponible, cerrados]);
-
-  // Solo para enseñar el total en pesos; lo que se cobra lo calcula el servidor.
-  useEffect(() => {
-    if (paypal) api<{ pesos: number }>("/api/cambio").then((d) => setCambio(d.pesos), () => {});
-  }, [paypal]);
 
   useEffect(() => {
     if (!cita) return;
@@ -151,8 +145,7 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
       </div>
     );
 
-  const rd = (n: number) => `RD$${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
-  const totalEnLinea = Math.round(servicio.dop * (1 + COMISION.porciento / 100) + COMISION.fija * cambio);
+  const pesos = `RD$${servicio.dop.toLocaleString("en-US")}`;
 
   return (
     <form className="reserva" onSubmit={enviar}>
@@ -262,7 +255,7 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
 
         <p className="total">
           <span>Total</span>
-          <strong>{!enLinea ? rd(servicio.dop) : cambio > 0 ? rd(totalEnLinea) : "…"}</strong>
+          <strong>{pesos}</strong>
         </p>
         {enLinea && <p className="nota">PayPal cobra el equivalente en dólares al cambio del día. No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
         {error && <p className="error" role="alert">{error}</p>}
@@ -396,7 +389,6 @@ function Confirmada({ cita, telefono, titulo, otra }: { cita: Cita; telefono: st
           <dt>Pago</dt>
           <dd>{{ pagado: "Pagado en línea", local: "Se paga en el local", revision: "PayPal lo está revisando" }[cita.pago]}</dd>
         </div>
-        {cita.usd && <div><dt>Total</dt><dd>US${cita.usd}</dd></div>}
       </dl>
       <p>Si necesitas cambiarla o cancelarla, avísanos por WhatsApp.</p>
       <a className="boton" href={`https://wa.me/${numeroCompleto(telefono)}?text=${encodeURIComponent(mensaje)}`}>Escribir por WhatsApp</a>
