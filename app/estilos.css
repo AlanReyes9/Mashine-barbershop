@@ -203,12 +203,7 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
 .elegido { font-size: 1.15rem; font-weight: 500; }
 .elegido p + p::first-letter { text-transform: uppercase; }
 .pagos { display: grid; gap: 0.5rem; }
-.cuenta { display: grid; gap: 0.9rem; border-top: 1px solid #5d636d; padding-top: 1rem; }
-.cuenta dl { display: grid; gap: 0.35rem; color: #c0c5cd; }
-.cuenta dl div { display: flex; justify-content: space-between; gap: 1rem; }
-.cuenta dd { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.confirmada .linea { border-top: 1px solid var(--linea); padding-top: 0.5rem; }
-.total { display: flex; align-items: baseline; justify-content: space-between; }
+.total { display: flex; align-items: baseline; justify-content: space-between; border-top: 1px solid #5d636d; padding-top: 1rem; }
 .total strong { font: 700 2.4rem/1 var(--titulo); font-variant-numeric: tabular-nums; }
 .paypal { min-width: 0; background: var(--blanco); border-radius: 6px; padding: 0.9rem 0.9rem 0.4rem; }
 .paypal:empty { display: none; }

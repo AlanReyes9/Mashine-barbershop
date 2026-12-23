@@ -137,12 +137,10 @@ test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PA
   assert.equal(eventos.size, 0);
   assert.ok((await disponibilidad("corte", fecha)).includes(d.inicio));
   const [u] = ordenes.get(p.orden).purchase_units;
-  assert.equal(u.amount.value, "8.96");
-  assert.equal(u.amount.breakdown.item_total.value, "8.96");
-  assert.deepEqual(u.items.map((i: any) => [i.name, i.unit_amount.value]), [
-    ["Corte", "8.21"], ["Comisión de PayPal 5.40%", "0.45"], ["Cargo fijo USD $0.30", "0.30"],
-  ]);
-  assert.equal((await confirmarPago(p)).pago, "pagado");
+  assert.deepEqual(u.amount, { currency_code: "USD", value: "8.96" });
+  assert.equal(u.items, undefined);
+  const cita = await confirmarPago(p);
+  assert.deepEqual([cita.pago, cita.usd], ["pagado", "8.96"]);
   assert.match(unico().summary, /PAGADO/);
   assert.match(unico().description, /Precio: RD\$500\nPago: PAGADO US\$8\.96\nServicio: US\$8\.21\nComisión de PayPal 5\.40%: US\$0\.45\nCargo fijo USD \$0\.30\n/);
   assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));

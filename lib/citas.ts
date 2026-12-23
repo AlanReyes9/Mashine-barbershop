@@ -12,7 +12,7 @@ import { capturarOrden, crearOrden, ErrorPayPal, verOrden, type Orden } from "./
 // retenida: ya no se crea. Son restos de cuando la hora se apartaba al abrir PayPal.
 export type Estado = "local" | "retenida" | "cobrando" | "pagada";
 type Datos = { servicio: Servicio; inicio: string; nombre: string; telefono: string };
-export type Cita = { servicio: string; inicio: string; nombre: string; pago: "local" | "pagado" | "revision"; desglose?: Desglose };
+export type Cita = { servicio: string; inicio: string; nombre: string; pago: "local" | "pagado" | "revision"; usd?: string };
 
 export const caducada = (e: Evento) => props(e).estado === "retenida" && Number(props(e).vence) < Date.now();
 
@@ -135,7 +135,7 @@ const resumen = (e: Evento, pago: Cita["pago"]): Cita => ({
   inicio: new Date(rangoDe(e).inicio).toISOString(),
   nombre: props(e).nombre,
   pago,
-  desglose: desgloseDe(e),
+  usd: props(e).usd,
 });
 
 /** Cita que se paga en el local. */
@@ -177,9 +177,8 @@ export async function iniciarPago(cuerpo: unknown): Promise<{ orden: string; res
   await comprobar(a, datos);
   const desglose = enDolares(datos.servicio.dop, await pesosPorDolar());
   const { id } = await crearOrden(
-    datos.servicio.nombre,
     `${datos.servicio.nombre}, ${textoDia(datos.inicio)} ${textoHora(datos.inicio)}`,
-    desglose,
+    desglose.total,
   );
   return { orden: id, reserva: sellar({ orden: id, desglose, vence: Date.now() + MINUTOS_PARA_PAGAR * 60_000, datos }) };
 }
