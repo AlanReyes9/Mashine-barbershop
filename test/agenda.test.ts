@@ -57,3 +57,25 @@ test("un día de la semana cerrado se cierra en la web y en la agenda", async ()
   assert.deepEqual(await disponibilidad("corte", fecha), []);
   await guardarSeccion({ seccion: "horario", datos: INICIAL.horario }, REDIRECCION);
 });
+
+test("horario especial: abre un día cerrado, rechaza citas fuera de hora y se quita", async () => {
+  const guardar = (seccion: string, datos: unknown) => guardarSeccion({ seccion, datos }, REDIRECCION);
+  await guardar("horario", INICIAL.horario.map((t, d) => (d === diaSemana(fecha) ? null : t)));
+  await guardar("especial", { fecha, turno: [540, 600] });
+  await guardar("especial", { fecha: otra, turno: [540, 570] });
+  assert.deepEqual(await diasCerrados(), [sumarDias(fecha, 7)]);
+  const horas = await disponibilidad("corte", fecha);
+  assert.deepEqual(horas.map((h) => h.slice(11, 16)), ["13:00", "13:30"]);
+  const fuera = new Date(instante(fecha, 20 * 60)).toISOString();
+  await assert.rejects(citaDirecta(cita(fuera)), codigo("ocupada"));
+  await citaDirecta(cita(horas[0]));
+  await cambiarDia({ fecha, cerrado: true });
+  assert.equal((await agenda()).cerrados[fecha], "panel");
+  await cambiarDia({ fecha, cerrado: false });
+  assert.deepEqual(Object.keys((await guardar("especial", { fecha, turno: null })).especiales), [otra]);
+  assert.equal((await agenda()).cerrados[fecha], "horario");
+  await guardar("especial", { fecha: otra, turno: null });
+  for (const malo of [{ fecha, turno: [600, 600] }, { fecha, turno: [600, 1500] }, { fecha }, { fecha: "2020-01-01", turno: [1, 2] }, { fecha: "2027-02-31", turno: [1, 2] }])
+    await assert.rejects(guardar("especial", malo), codigo("datos"));
+  await guardar("horario", INICIAL.horario);
+});

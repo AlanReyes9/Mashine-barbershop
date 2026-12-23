@@ -3,6 +3,7 @@ import { ajustes, cambiarAjustes, type Ajustes } from "./ajustes.ts";
 import { borrarFoto, guardarFoto } from "./almacen.ts";
 import { comprobarCliente, estadoGoogle, type EstadoGoogle } from "./conexion.ts";
 import { ErrorCita } from "./errores.ts";
+import { fechaLocal } from "./horario.ts";
 import { MAX_FOTOS, type Web } from "./negocio.ts";
 import { comprobarClaves } from "./paypal.ts";
 import { cambiarClave, claveFacil } from "./sesion.ts";
@@ -17,9 +18,9 @@ export type AjustesPanel = Web & {
 
 export async function verAjustes(redireccion: string, a?: Ajustes): Promise<AjustesPanel> {
   a ??= await ajustes(true);
-  const { contacto, textos, horario, reglas, servicios, fotos, paypal } = a;
+  const { contacto, textos, horario, especiales, reglas, servicios, fotos, paypal } = a;
   return {
-    contacto, textos, horario, reglas, servicios, fotos,
+    contacto, textos, horario, especiales, reglas, servicios, fotos,
     google: await estadoGoogle(a, redireccion),
     paypal: paypal ? { clientId: paypal.clientId, activo: paypal.activo } : null,
     claveFacil: claveFacil(a),
@@ -32,6 +33,15 @@ const SECCIONES: Record<string, (datos: unknown, redireccion: string) => Promise
   contacto: async (d) => guardar({ contacto: validar.contacto(d) }),
   textos: async (d) => guardar({ textos: validar.textos(d) }),
   horario: async (d) => guardar({ horario: validar.horario(d) }),
+  /** Una fecha cada vez, para no pisar otra que se guarde a la vez. */
+  async especial(d) {
+    const { fecha, turno } = validar.especial(d);
+    const hoy = fechaLocal(Date.now());
+    return cambiarAjustes((a) => {
+      const quedan = Object.entries(a.especiales).filter(([f]) => f >= hoy && f !== fecha);
+      return { especiales: Object.fromEntries(turno ? [...quedan, [fecha, turno]] : quedan) };
+    });
+  },
   reglas: async (d) => guardar({ reglas: validar.reglas(d) }),
   servicios: async (d) => guardar({ servicios: validar.servicios(d) }),
   clave: async (d) => cambiarClave(validar.objeto(d)),

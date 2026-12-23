@@ -45,7 +45,7 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
   color: var(--blanco);
 }
 /* La portada pasa por debajo de la barra. */
-.barra.fija { position: sticky; top: 0; z-index: 10; margin-bottom: calc(-4rem - env(safe-area-inset-top)); background: linear-gradient(#17181be6, #17181b8c); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); }
+.barra.fija { position: sticky; top: 0; z-index: 10; margin-bottom: calc(-4rem - env(safe-area-inset-top)); background: linear-gradient(#17181be6, #17181bd9); backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4); }
 .barra :focus-visible { outline-color: var(--blanco); }
 .marca { font: 700 1.25rem/1.05 var(--titulo); text-decoration: none; }
 .barra nav { display: flex; align-items: center; gap: 1.1rem; font-weight: 500; white-space: nowrap; }
@@ -224,6 +224,8 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
 .horario { display: grid; gap: 2.5rem; padding: 3rem var(--margen); background: var(--blanco); scroll-margin-top: 4rem; }
 .horario > * { min-width: 0; }
 .horario h2 { margin-bottom: 1rem; }
+.horario h3 { margin: 1.5rem 0 0.5rem; }
+.horario dt::first-letter { text-transform: uppercase; }
 .horario dl div { padding: 0.45rem 0; }
 .horario .hoy { margin: 0.2rem -0.75rem; padding: 0.55rem 0.75rem; border-radius: 6px; font-weight: 600; color: var(--blanco); background: var(--deg-azul); }
 .horario li { font-weight: 500; font-size: 1.15rem; }
@@ -307,6 +309,8 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
 .semana li { display: grid; gap: 0.5rem; padding: 0.7rem 0; border-top: 1px solid var(--linea); }
 .semana li > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
 .semana li > p { color: var(--gris); }
+.especial-horas { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; max-width: 22rem; }
+.libres span { display: block; color: var(--gris); }
 .interruptor { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; cursor: pointer; }
 .interruptor input { appearance: none; flex: none; width: 3.1rem; height: 1.8rem; margin: 0; padding: 3px; border-radius: 1rem; background: #7d848f; cursor: pointer; transition: background 0.2s; }
 .interruptor input::before { content: ""; display: block; height: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--blanco); transition: transform 0.2s; }

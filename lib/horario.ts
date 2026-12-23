@@ -1,4 +1,4 @@
-import type { Horario, Web } from "./negocio.ts";
+import type { Horario, Turno, Web } from "./negocio.ts";
 
 export const ZONA = "America/Santo_Domingo";
 // República Dominicana no cambia de hora: siempre UTC-4.
@@ -25,10 +25,14 @@ export function fechasReservables(dias: number, ahora = Date.now()): string[] {
 
 export const seCruzan = (a: Rango, b: Rango) => a.inicio < b.fin && b.inicio < a.fin;
 
+/** Horario de una fecha: el especial, si lo tiene, o el de ese día de la semana. */
+export const turnoDe = (web: Pick<Web, "horario" | "especiales">, fecha: string): Turno | null =>
+  web.especiales[fecha] ?? web.horario[diaSemana(fecha)];
+
 /** Horas de inicio libres (ISO) para un día. */
-export function horasLibres(web: Pick<Web, "horario" | "reglas">, fecha: string, minutos: number, ocupados: Rango[], ahora = Date.now()): string[] {
+export function horasLibres(web: Pick<Web, "horario" | "especiales" | "reglas">, fecha: string, minutos: number, ocupados: Rango[], ahora = Date.now()): string[] {
   const { intervalo, antelacion, diasVisibles } = web.reglas;
-  const turno = web.horario[diaSemana(fecha)];
+  const turno = turnoDe(web, fecha);
   if (!turno || !fechasReservables(diasVisibles, ahora).includes(fecha)) return [];
   const [abre, cierra] = turno;
   const libres: string[] = [];
@@ -43,15 +47,15 @@ export function horasLibres(web: Pick<Web, "horario" | "reglas">, fecha: string,
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 
-export function estadoLocal(horario: Horario, ahora = Date.now()) {
+export function estadoLocal(web: Pick<Web, "horario" | "especiales">, ahora = Date.now()) {
   const hoy = fechaLocal(ahora);
   const minuto = Math.floor((ahora - instante(hoy)) / MIN);
   const d = diaSemana(hoy);
-  const turno = horario[d];
+  const turno = turnoDe(web, hoy);
   if (turno && minuto >= turno[0] && minuto < turno[1])
     return { abierto: true, texto: `Abierto hasta las ${hora(turno[1])}` };
   for (let i = 0; i <= 7; i++) {
-    const proximo = horario[(d + i) % 7];
+    const proximo = turnoDe(web, sumarDias(hoy, i));
     if (!proximo || (i === 0 && minuto >= proximo[0])) continue;
     const cuando = i === 0 ? "hoy" : i === 1 ? "mañana" : `el ${DIAS[(d + i) % 7]}`;
     return { abierto: false, texto: `Cerrado, abre ${cuando} a las ${hora(proximo[0])}` };
@@ -63,11 +67,13 @@ export function estadoLocal(horario: Horario, ahora = Date.now()) {
 export const hora = (m: number) =>
   `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${m % 1440 < 720 ? "a." : "p."}\u00a0m.`;
 
+export const horasDe = (t: Turno) => `${hora(t[0])} a ${hora(t[1])}`;
+
 /** Junta los días seguidos con el mismo horario, de lunes a domingo. */
 export function resumenHorario(horario: Horario) {
   const filas: { dias: number[]; nombre: string; horas: string }[] = [];
   for (const d of [1, 2, 3, 4, 5, 6, 0]) {
-    const horas = horario[d] ? `${hora(horario[d][0])} a ${hora(horario[d][1])}` : "Cerrado";
+    const horas = horario[d] ? horasDe(horario[d]) : "Cerrado";
     const ultima = filas.at(-1);
     if (ultima?.horas === horas) ultima.dias.push(d);
     else filas.push({ dias: [d], nombre: "", horas });

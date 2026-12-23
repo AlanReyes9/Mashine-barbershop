@@ -8,7 +8,8 @@ export type Servicio = {
   dop: number;
 };
 /** Apertura y cierre en minutos desde medianoche. null: ese día no se abre. */
-export type Horario = ([abre: number, cierra: number] | null)[];
+export type Turno = [abre: number, cierra: number];
+export type Horario = (Turno | null)[];
 export type Reglas = {
   /** Cada cuántos minutos puede empezar una cita. */
   intervalo: number;
@@ -30,13 +31,15 @@ export type Web = {
   textos: Textos;
   /** Índice 0 = domingo. */
   horario: Horario;
+  /** Fechas con un horario distinto al de la semana, por AAAA-MM-DD. */
+  especiales: Record<string, Turno>;
   reglas: Reglas;
   servicios: Servicio[];
   /** Fotos de la portada: de /public/fotos o subidas desde el panel. */
   fotos: string[];
 };
 
-const h = (abre: number, cierra: number): [number, number] => [abre * 60, cierra * 60];
+const h = (abre: number, cierra: number): Turno => [abre * 60, cierra * 60];
 
 export const INICIAL: Web = {
   contacto: { telefono: "829-348-0152", instagram: "miguel_duran02", direccion: "" },
@@ -47,6 +50,7 @@ export const INICIAL: Web = {
     cita: "Isaías 41:10",
   },
   horario: [h(10, 22), h(10, 21), h(18, 22), h(18, 22), h(18, 22), h(10, 21), h(10, 22)],
+  especiales: {},
   reglas: { intervalo: 30, antelacion: 30, diasVisibles: 14, maxCitas: 3, avisos: [60, 10] },
   servicios: [],
   fotos: ["silla.webp", "herramientas.webp", "corte.webp"],

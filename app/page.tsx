@@ -3,7 +3,7 @@ import Reserva from "./Reserva.tsx";
 import { ajustes } from "../lib/ajustes.ts";
 import { pagoEnLinea } from "../lib/citas.ts";
 import { conectado } from "../lib/conexion.ts";
-import { diaSemana, estadoLocal, fechaLocal, fechasReservables, resumenHorario } from "../lib/horario.ts";
+import { diaSemana, estadoLocal, fechaLocal, fechasReservables, horasDe, instante, resumenHorario, textoDia } from "../lib/horario.ts";
 import { INICIAL, numeroCompleto } from "../lib/negocio.ts";
 
 export const dynamic = "force-dynamic";
@@ -13,8 +13,10 @@ export default async function Pagina() {
   // Si los ajustes no cargan, la página sale igual y ofrece reservar por WhatsApp.
   const a = await ajustes().catch((e) => (console.error(e), INICIAL));
   const { contacto, textos, horario } = a;
-  const local = estadoLocal(horario, ahora);
-  const hoy = diaSemana(fechaLocal(ahora));
+  const local = estadoLocal(a, ahora);
+  const hoy = fechaLocal(ahora);
+  const fechas = fechasReservables(a.reglas.diasVisibles, ahora);
+  const especiales = fechas.filter((f) => a.especiales[f]);
   const whatsapp = `https://wa.me/${numeroCompleto(contacto.telefono)}`;
 
   return (
@@ -45,7 +47,7 @@ export default async function Pagina() {
 
         <section className="reservar" id="reservar">
           <Reserva
-            fechas={fechasReservables(a.reglas.diasVisibles, ahora)}
+            fechas={fechas}
             paypal={pagoEnLinea(a)}
             servicios={a.servicios}
             abierta={conectado(a) && a.servicios.length > 0}
@@ -58,12 +60,25 @@ export default async function Pagina() {
             <h2>Horario</h2>
             <dl>
               {resumenHorario(horario).map((h) => (
-                <div key={h.nombre} className={h.dias.includes(hoy) ? "hoy" : undefined}>
+                <div key={h.nombre} className={h.dias.includes(diaSemana(hoy)) && !a.especiales[hoy] ? "hoy" : undefined}>
                   <dt>{h.nombre}</dt>
                   <dd>{h.horas}</dd>
                 </div>
               ))}
             </dl>
+            {especiales.length > 0 && (
+              <>
+                <h3>Horario especial</h3>
+                <dl>
+                  {especiales.map((f) => (
+                    <div key={f} className={f === hoy ? "hoy" : undefined}>
+                      <dt>{textoDia(new Date(instante(f)).toISOString())}</dt>
+                      <dd>{horasDe(a.especiales[f])}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            )}
           </div>
           <div className="aparece">
             <h2>Contacto</h2>

@@ -5,7 +5,7 @@ import type { Agenda } from "../../lib/agenda.ts";
 import type { AjustesPanel } from "../../lib/panel.ts";
 import { api, type ErrorAPI } from "../api.ts";
 import { Citas, Dias } from "./Agenda.tsx";
-import { Clave, Contacto, Fotos, Google, Horas, PayPal, ReglasReserva, Servicios, TextosWeb } from "./Ajustes.tsx";
+import { Clave, Contacto, Especiales, Fotos, Google, Horas, PayPal, ReglasReserva, Servicios, TextosWeb } from "./Ajustes.tsx";
 
 const SECCIONES = { agenda: "Agenda", servicios: "Servicios", horario: "Horario", web: "Mi web", google: "Google Calendar", paypal: "PayPal", clave: "Contraseña" };
 type Seccion = keyof typeof SECCIONES;
@@ -48,7 +48,7 @@ export default function Panel() {
 
   const conectada = !!ajustes?.google.correo && !ajustes.google.caducado;
   // La agenda depende del horario y de la cuenta conectada.
-  const horario = JSON.stringify(ajustes?.horario);
+  const horario = JSON.stringify([ajustes?.horario, ajustes?.especiales]);
   useEffect(() => {
     if (!conectada) return setAgenda(null);
     api<Agenda>("/api/admin/agenda").then(setAgenda, fallar);
@@ -125,7 +125,7 @@ export default function Panel() {
                 {agenda ? (
                   <div className="panel-columnas">
                     <Citas agenda={agenda} alCambiar={setAgenda} alFallar={fallar} limpiar={() => setError("")} />
-                    <Dias agenda={agenda} alCambiar={setAgenda} alFallar={fallar} limpiar={() => setError("")} />
+                    <Dias agenda={agenda} especiales={ajustes.especiales} alCambiar={setAgenda} alFallar={fallar} limpiar={() => setError("")} />
                   </div>
                 ) : conectada ? (
                   !error && <p className="buscando">Cargando tu agenda…</p>
@@ -134,7 +134,7 @@ export default function Panel() {
                 )}
               </div>
               <div className="seccion" hidden={seccion !== "servicios"}><Servicios {...props} /></div>
-              <div className="seccion" hidden={seccion !== "horario"}><Horas {...props} /><ReglasReserva {...props} /></div>
+              <div className="seccion" hidden={seccion !== "horario"}><Especiales {...props} agenda={agenda} /><Horas {...props} /><ReglasReserva {...props} /></div>
               <div className="seccion" hidden={seccion !== "web"}><Fotos {...props} /><TextosWeb {...props} /><Contacto {...props} /></div>
               <div className="seccion" hidden={seccion !== "google"}><Google {...props} alCambiar={cargar} /></div>
               <div className="seccion" hidden={seccion !== "paypal"}><PayPal {...props} /></div>

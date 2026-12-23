@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ErrorCita } from "./errores.ts";
-import { MAX_SERVICIOS, type Contacto, type Horario, type Reglas, type Servicio, type Textos } from "./negocio.ts";
+import { fechaLocal, sumarDias } from "./horario.ts";
+import { MAX_SERVICIOS, MESES_PANEL, type Contacto, type Horario, type Reglas, type Servicio, type Textos, type Turno } from "./negocio.ts";
 
 const mal = (texto: string) => new ErrorCita("datos", texto, 400);
 type Obj = Record<string, unknown>;
@@ -40,13 +41,34 @@ export function textos(x: unknown): Textos {
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 export function horario(x: unknown): Horario {
   if (!Array.isArray(x) || x.length !== 7) throw mal("Falta algún día del horario.");
-  return x.map((d, i) => {
-    if (d === null) return null;
-    const [abre, cierra] = Array.isArray(d) ? d : [];
-    if (![abre, cierra].every((m) => Number.isInteger(m) && m >= 0 && m <= 1440)) throw mal(`Revisa las horas del ${DIAS[i]}.`);
-    if (abre >= cierra) throw mal(`El ${DIAS[i]} debe cerrar después de abrir.`);
-    return [abre, cierra];
-  });
+  return x.map((d, i) => (d === null ? null : turno(d, `El ${DIAS[i]}`)));
+}
+function turno(x: unknown, dia: string): Turno {
+  const [abre, cierra] = Array.isArray(x) ? x : [];
+  if (![abre, cierra].every((m) => Number.isInteger(m) && m >= 0 && m <= 1440)) throw mal(`${dia} tiene horas no válidas. Revísalas.`);
+  if (abre >= cierra) throw mal(`${dia} debe cerrar después de abrir.`);
+  return [abre, cierra];
+}
+
+/** Fechas del panel: de hoy a seis meses. */
+export function fechaPanel(x: unknown): string {
+  const hoy = fechaLocal(Date.now());
+  if (
+    typeof x !== "string" ||
+    !/^\d{4}-\d\d-\d\d$/.test(x) ||
+    Number.isNaN(Date.parse(x)) ||
+    new Date(x).toISOString().slice(0, 10) !== x ||
+    x < hoy ||
+    x > sumarDias(hoy, MESES_PANEL * 30)
+  )
+    throw mal("Esa fecha no se puede cambiar.");
+  return x;
+}
+
+/** turno null: esa fecha vuelve al horario de la semana. */
+export function especial(x: unknown): { fecha: string; turno: Turno | null } {
+  const o = objeto(x);
+  return { fecha: fechaPanel(o.fecha), turno: o.turno === null ? null : turno(o.turno, "Ese día") };
 }
 
 export function reglas(x: unknown): Reglas {

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MAX_FOTOS, MAX_SERVICIOS, urlFoto, type Horario, type Servicio } from "../../lib/negocio.ts";
+import type { Agenda } from "../../lib/agenda.ts";
+import { fechaLocal, horasDe, instante, sumarDias, textoDia, turnoDe } from "../../lib/horario.ts";
+import { MAX_FOTOS, MAX_SERVICIOS, MESES_PANEL, urlFoto, type Horario, type Servicio, type Turno } from "../../lib/negocio.ts";
 import type { AjustesPanel } from "../../lib/panel.ts";
 import { api, type ErrorAPI } from "../api.ts";
 
@@ -120,6 +122,92 @@ const SEMANA = [[1, "Lunes"], [2, "Martes"], [3, "Miércoles"], [4, "Jueves"], [
 const aHora = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const aMinutos = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 
+function AbreCierra({ t, poner }: { t: Turno; poner: (t: Turno) => void }) {
+  return (
+    <>
+      <label>Abre <input type="time" required value={aHora(t[0])} onChange={(e) => e.target.value && poner([aMinutos(e.target.value), t[1]])} /></label>
+      {/* Medianoche como cierre es el final del día, no el principio. */}
+      <label>Cierra <input type="time" required value={aHora(t[1])} onChange={(e) => e.target.value && poner([t[0], aMinutos(e.target.value) || 1440])} /></label>
+    </>
+  );
+}
+
+const nombreDia = (f: string) => textoDia(new Date(instante(f)).toISOString());
+
+export function Especiales(p: Props & { agenda: Agenda | null }) {
+  const g = useGuardar(p);
+  const [fecha, setFecha] = useState("");
+  const [turno, setTurno] = useState<Turno>([600, 1260]);
+  const hoy = fechaLocal(Date.now());
+  const puestos = Object.entries(p.ajustes.especiales).filter(([f]) => f >= hoy).sort(([a], [b]) => a.localeCompare(b));
+
+  function avisoDe() {
+    const base = `El ${nombreDia(fecha)} abres de ${horasDe(turno)}`;
+    const cierre = p.agenda?.cerrados[fecha];
+    if (cierre === "panel") return `${base} Pero ese día está cerrado en tu Agenda: ábrelo allí para que se pueda reservar.`;
+    if (cierre === "calendario") return `${base} Pero un evento tuyo de Google Calendar lo mantiene cerrado: bórralo allí para que se pueda reservar.`;
+    const fuera = p.agenda?.citas.filter((c) => {
+      const m = (Date.parse(c.inicio) - instante(fecha)) / 60_000;
+      return m >= 0 && m < 1440 && (m < turno[0] || m >= turno[1]);
+    }).length;
+    if (fuera) return `${base} Tienes ${fuera === 1 ? "1 cita" : `${fuera} citas`} fuera de esas horas. No se cancelan solas: avisa a tus clientes.`;
+    return base;
+  }
+
+  return (
+    <form
+      className="hoja"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        if (await g.guardar("especial", { fecha, turno }, avisoDe())) setFecha("");
+      }}
+    >
+      <h2>Horario especial</h2>
+      <p>Cambia las horas de un solo día, aunque normalmente cierres. Los demás siguen igual. Para no trabajar ese día, ciérralo en la Agenda.</p>
+      <label>
+        Día
+        <input
+          type="date"
+          required
+          min={hoy}
+          max={sumarDias(hoy, MESES_PANEL * 30)}
+          value={fecha}
+          onChange={(e) => {
+            const f = e.target.value;
+            setFecha(f);
+            if (f) setTurno(turnoDe(p.ajustes, f) ?? [600, 1260]);
+            g.limpiar();
+          }}
+        />
+      </label>
+      {fecha && <div className="especial-horas"><AbreCierra t={turno} poner={(t) => { setTurno(t); g.limpiar(); }} /></div>}
+      {g.estado}
+      <div className="acciones"><Guardar g={g} texto="Guardar este día" /></div>
+      {puestos.length > 0 && (
+        <>
+          <h3>Días con horario especial</h3>
+          <ul className="libres">
+            {puestos.map(([f, t]) => (
+              <li key={f}>
+                <div>{nombreDia(f)}<span>{horasDe(t)}</span></div>
+                <button
+                  type="button"
+                  className="enlace"
+                  disabled={g.guardando}
+                  aria-label={`Quitar el horario especial del ${nombreDia(f)}`}
+                  onClick={() => g.guardar("especial", { fecha: f, turno: null }, `El ${nombreDia(f)} vuelve a su horario de siempre.`)}
+                >
+                  Quitar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </form>
+  );
+}
+
 export function Horas(p: Props) {
   const g = useGuardar(p);
   const [dias, setDias] = useState<Horario>(p.ajustes.horario);
@@ -130,7 +218,7 @@ export function Horas(p: Props) {
   return (
     <form className="hoja" onSubmit={(ev) => { ev.preventDefault(); g.guardar("horario", dias); }}>
       <h2>Horas de la semana</h2>
-      <p>Las citas ya reservadas no cambian. Para cerrar una fecha suelta usa la Agenda.</p>
+      <p>Es el horario de siempre. Las citas ya reservadas no cambian.</p>
       <ul className="semana">
         {SEMANA.map(([d, nombre]) => {
           const t = dias[d];
@@ -140,15 +228,7 @@ export function Horas(p: Props) {
                 <input type="checkbox" checked={!!t} onChange={(e) => poner(d, e.target.checked ? (p.ajustes.horario[d] ?? [600, 1260]) : null)} />
                 <span>{nombre}</span>
               </label>
-              {t ? (
-                <div>
-                  <label>Abre <input type="time" required value={aHora(t[0])} onChange={(e) => e.target.value && poner(d, [aMinutos(e.target.value), t[1]])} /></label>
-                  {/* Medianoche como cierre es el final del día, no el principio. */}
-                  <label>Cierra <input type="time" required value={aHora(t[1])} onChange={(e) => e.target.value && poner(d, [t[0], aMinutos(e.target.value) || 1440])} /></label>
-                </div>
-              ) : (
-                <p>Cerrado</p>
-              )}
+              {t ? <div><AbreCierra t={t} poner={(v) => poner(d, v)} /></div> : <p>Cerrado</p>}
             </li>
           );
         })}

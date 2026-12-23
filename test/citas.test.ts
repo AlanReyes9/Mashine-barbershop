@@ -33,20 +33,33 @@ test("el horario coincide con el de la puerta", () => {
     const h = horasLibres(INICIAL, f, 30, [], ahora);
     assert.deepEqual([h[0].slice(11, 16), h.at(-1)!.slice(11, 16)], esperado[diaSemana(f)], f);
   }
-  assert.equal(estadoLocal(horario, instante("2026-12-22", 17 * 60)).abierto, false);
-  assert.equal(estadoLocal(horario, instante("2026-12-22", 18 * 60)).abierto, true);
+  assert.equal(estadoLocal(INICIAL, instante("2026-12-22", 17 * 60)).abierto, false);
+  assert.equal(estadoLocal(INICIAL, instante("2026-12-22", 18 * 60)).abierto, true);
 });
 
 test("días de la semana cerrados y cierre a medianoche", () => {
   const h = horario.map((t, d) => (d === 1 || d === 2 ? null : d === 6 ? ([1080, 1440] as [number, number]) : t));
   const web = { ...INICIAL, horario: h };
   const domingo = instante("2026-12-20", 22 * 60);
-  assert.equal(estadoLocal(h, domingo).texto, "Cerrado, abre el miércoles a las 6:00 p.\u00a0m.");
+  assert.equal(estadoLocal(web, domingo).texto, "Cerrado, abre el miércoles a las 6:00 p.\u00a0m.");
   assert.deepEqual(horasLibres(web, "2026-12-21", 30, [], domingo), []);
   assert.equal(horasLibres(web, "2026-12-26", 30, [], domingo).at(-1), "2026-12-27T03:30:00.000Z");
-  assert.equal(estadoLocal(h, instante("2026-12-26", 1439)).abierto, true);
-  assert.equal(estadoLocal([null, null, null, null, null, null, null]).texto, "Cerrado");
+  assert.equal(estadoLocal(web, instante("2026-12-26", 1439)).abierto, true);
+  assert.equal(estadoLocal({ horario: Array(7).fill(null), especiales: {} }).texto, "Cerrado");
   assert.deepEqual(resumenHorario(h).map((f) => f.nombre), ["Lunes y martes", "Miércoles y jueves", "Viernes", "Sábado", "Domingo"]);
+});
+
+test("el horario especial manda solo en su fecha", () => {
+  // Martes y miércoles normalmente de 6 a 10 p. m.; lunes cerrado.
+  const web = { ...INICIAL, horario: horario.map((t, d) => (d === 1 ? null : t)), especiales: { "2026-12-21": [540, 600], "2026-12-23": [600, 720] } as Record<string, [number, number]> };
+  const domingo = instante("2026-12-20", 23 * 60);
+  assert.deepEqual(horasLibres(web, "2026-12-21", 30, [], domingo).map((h) => h.slice(11, 16)), ["13:00", "13:30"]);
+  assert.equal(horasLibres(web, "2026-12-22", 30, [], domingo)[0].slice(11, 16), "22:00");
+  assert.equal(horasLibres(web, "2026-12-23", 30, [], domingo).length, 4);
+  assert.deepEqual(horasLibres(web, "2026-12-28", 30, [], domingo), []);
+  assert.equal(estadoLocal(web, domingo).texto, "Cerrado, abre mañana a las 9:00 a.\u00a0m.");
+  assert.equal(estadoLocal(web, instante("2026-12-23", 660)).abierto, true);
+  assert.equal(estadoLocal(web, instante("2026-12-23", 19 * 60)).abierto, false);
 });
 
 test("no ofrece horas pasadas ni fechas fuera de rango", () => {

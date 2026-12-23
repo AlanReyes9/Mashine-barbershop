@@ -18,7 +18,7 @@ type Props = {
   limpiar: () => void;
 };
 
-export function Dias({ agenda, alCambiar, alFallar, limpiar }: Props) {
+export function Dias({ agenda, especiales, alCambiar, alFallar, limpiar }: Props & { especiales: object }) {
   const [mes, setMes] = useState(agenda.hoy.slice(0, 7));
   const [guardando, setGuardando] = useState("");
   const [aviso, setAviso] = useState("");
@@ -82,12 +82,12 @@ export function Dias({ agenda, alCambiar, alFallar, limpiar }: Props) {
               className={f === agenda.hoy ? "hoy" : undefined}
               data-origen={origen}
               aria-pressed={!!origen}
-              aria-label={`${largo(f)}${origen ? ", cerrado" : ""}${porDia.has(f) ? `, ${citasDe(f)}` : ""}`}
+              aria-label={`${largo(f)}${origen ? ", cerrado" : f in especiales ? ", horario especial" : ""}${porDia.has(f) ? `, ${citasDe(f)}` : ""}`}
               disabled={fuera || origen === "calendario" || origen === "horario" || !!guardando}
               onClick={() => cambiar(f, !origen)}
             >
               {i + 1}
-              <small>{guardando === f ? "…" : origen ? (origen === "horario" ? "" : "Cerrado") : porDia.has(f) ? citasDe(f) : ""}</small>
+              <small>{guardando === f ? "…" : origen ? (origen === "horario" ? "" : "Cerrado") : porDia.has(f) ? citasDe(f) : !fuera && f in especiales ? "Especial" : ""}</small>
             </button>
           );
         })}
