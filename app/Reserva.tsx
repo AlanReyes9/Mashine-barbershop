@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Cita } from "../lib/citas.ts";
 import { textoDia, textoHora } from "../lib/horario.ts";
-import { numeroCompleto, type Servicio } from "../lib/negocio.ts";
+import { numeroCompleto, textoComision, type Servicio } from "../lib/negocio.ts";
 import { api, type ErrorAPI } from "./api.ts";
 
 type Props = { fechas: string[]; paypal: string | null; servicios: Servicio[]; abierta: boolean; telefono: string };
@@ -257,7 +257,7 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
           <span>Total</span>
           <strong>{pesos}</strong>
         </p>
-        {enLinea && <p className="nota">PayPal cobra el equivalente en dólares al cambio del día. No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
+        {enLinea && <p className="nota">PayPal cobra el equivalente en dólares al cambio del día, más su comisión ({textoComision}). No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {enLinea && paypal ? (
           listo ? (

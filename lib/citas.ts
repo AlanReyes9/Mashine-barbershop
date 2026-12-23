@@ -166,14 +166,14 @@ function abrir(cuerpo: unknown): Reserva {
   throw new ErrorCita("datos", "No se hizo ningún cobro. Recarga la página y reserva otra vez.", 400);
 }
 
-/** Crea la orden de PayPal con el precio del servidor, en dólares al cambio del día. La cita se crea al cobrar. */
+/** Crea la orden de PayPal con el precio del servidor, en dólares y con la comisión. La cita se crea al cobrar. */
 export async function iniciarPago(cuerpo: unknown): Promise<{ orden: string; reserva: string }> {
   const a = await ajustes();
   if (!pagoEnLinea(a)) throw new ErrorCita("sin-paypal", "El pago en línea no está disponible.", 503);
   const datos = validar(cuerpo, a.servicios);
   await comprobar(a, datos);
   const usd = enDolares(datos.servicio.dop, await pesosPorDolar());
-  const { id } = await crearOrden(`${datos.servicio.nombre}, ${textoDia(datos.inicio)} ${textoHora(datos.inicio)}`, usd);
+  const { id } = await crearOrden(`${datos.servicio.nombre}, ${textoDia(datos.inicio)} ${textoHora(datos.inicio)} (comisión incluida)`, usd);
   return { orden: id, reserva: sellar({ orden: id, usd, vence: Date.now() + MINUTOS_PARA_PAGAR * 60_000, datos }) };
 }
 

@@ -11,7 +11,7 @@ Web de reservas con pago por PayPal y avisos en Google Calendar. Next.js, sin ba
 Todo se configura ahí, sin tocar código ni Vercel:
 
 - **Agenda:** próximas citas, con un botón para eliminarlas, y días que no trabajas.
-- **Servicios:** nombre, duración y precio en pesos. PayPal no los procesa: al pagar se convierte a dólares al cambio del día ([fuente](https://github.com/fawazahmed0/exchange-api)).
+- **Servicios:** nombre, duración y precio en pesos. PayPal no los procesa: al pagar se convierte a dólares al cambio del día ([fuente](https://github.com/fawazahmed0/exchange-api)) y se suma la comisión de PayPal (`COMISION` en `lib/negocio.ts`).
 - **Horario:** horas de cada día, horario especial para una fecha, reglas de reserva y avisos en el teléfono.
 - **Mi web:** fotos de la portada, textos y contacto.
 - **Google Calendar** y **PayPal:** claves, conexión y los pasos para conseguirlas.

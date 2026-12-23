@@ -1,4 +1,5 @@
 import { ErrorCita } from "./errores.ts";
+import { COMISION } from "./negocio.ts";
 
 // Pesos por dólar, al día. PayPal no procesa pesos dominicanos: el precio se
 // convierte al pagar. Misma fuente en dos servidores: github.com/fawazahmed0/exchange-api
@@ -29,5 +30,11 @@ export async function pesosPorDolar(): Promise<number> {
   throw new ErrorCita("sin-tasa", "Ahora mismo no se puede pagar en línea. Inténtalo en unos minutos o elige pagar en el local.", 503);
 }
 
-/** Importe para PayPal. Redondea hacia arriba al centavo. */
-export const enDolares = (dop: number, pesos: number) => (Math.ceil((dop / pesos) * 100) / 100).toFixed(2);
+// Hacia arriba al centavo, sin que un error de coma flotante sume uno de más.
+const alCentavo = (usd: number) => Math.ceil(usd * 100 - 1e-6) / 100;
+
+/** Importe para PayPal: el precio en dólares más la comisión. */
+export function enDolares(dop: number, pesos: number) {
+  const precio = alCentavo(dop / pesos);
+  return alCentavo(precio * (1 + COMISION.porciento / 100) + COMISION.fija).toFixed(2);
+}

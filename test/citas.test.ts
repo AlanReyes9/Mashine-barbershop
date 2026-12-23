@@ -122,7 +122,8 @@ test("tasa de cambio: sin un dato fiable no se cobra; si falla después, vale la
   falso.cambio = null;
   assert.equal(await pesosPorDolar(), 60.94);
   falso.cambio = bueno;
-  assert.equal(enDolares(6094, 60.94), "100.00");
+  assert.equal(enDolares(6094, 60.94), "105.70");
+  assert.equal(enDolares(600, 60.94490644), "10.69");
 });
 
 test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PAGADO", async () => {
@@ -130,10 +131,10 @@ test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PA
   const p = await iniciarPago(d);
   assert.equal(eventos.size, 0);
   assert.ok((await disponibilidad("corte", fecha)).includes(d.inicio));
-  assert.deepEqual(ordenes.get(p.orden).purchase_units[0].amount, { currency_code: "USD", value: "8.21" });
+  assert.deepEqual(ordenes.get(p.orden).purchase_units[0].amount, { currency_code: "USD", value: "8.96" });
   assert.equal((await confirmarPago(p)).pago, "pagado");
   assert.match(unico().summary, /PAGADO/);
-  assert.match(unico().description, /Precio: RD\$500\nPago: PAGADO US\$8\.21/);
+  assert.match(unico().description, /Precio: RD\$500\nPago: PAGADO US\$8\.96/);
   assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));
   falso.captura = () => assert.fail("no debe cobrar dos veces");
   assert.equal((await confirmarPago(p)).pago, "pagado");
