@@ -14,6 +14,9 @@ export const fechaLocal = (ms: number) => new Date(ms - 240 * MIN).toISOString()
 export const instante = (fecha: string, minuto = 0) =>
   Date.parse(`${fecha}T00:00:00${DESFASE}`) + minuto * MIN;
 
+export const sumarDias = (fecha: string, n: number) =>
+  new Date(Date.parse(`${fecha}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
 export const diaSemana = (fecha: string) => new Date(`${fecha}T12:00:00Z`).getUTCDay();
 
 export function fechasReservables(ahora = Date.now()): string[] {

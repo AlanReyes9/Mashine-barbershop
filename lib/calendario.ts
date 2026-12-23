@@ -1,4 +1,5 @@
 import { createSign, randomUUID } from "node:crypto";
+import { instante, type Rango } from "./horario.ts";
 
 // Google Calendar es la única "base de datos": lo que esté ocupado ahí no se
 // puede reservar, y borrar un evento libera la hora.
@@ -24,6 +25,13 @@ export interface Calendario {
   cambiar(id: string, e: Partial<EventoNuevo>): Promise<void>;
   borrar(id: string): Promise<void>;
 }
+
+export const props = (e: Evento) => e.extendedProperties?.private ?? {};
+/** Los eventos de día completo cuentan de medianoche a medianoche en la barbería. */
+export const rangoDe = (e: Evento): Rango => ({
+  inicio: e.start.dateTime ? Date.parse(e.start.dateTime) : instante(e.start.date!),
+  fin: e.end.dateTime ? Date.parse(e.end.dateTime) : instante(e.end.date!),
+});
 
 export const esDemo = () => process.env.DEMO === "1";
 export const hayCalendario = () =>
@@ -117,9 +125,7 @@ const deDemo: Calendario = {
     const [k, v] = propiedad?.split("=") ?? [];
     return [...memoria.values()].filter(
       (e) =>
-        Date.parse(e.start.dateTime!) < hasta &&
-        Date.parse(e.end.dateTime!) > desde &&
-        (!k || e.extendedProperties?.private?.[k] === v),
+        rangoDe(e).inicio < hasta && rangoDe(e).fin > desde && (!k || props(e)[k] === v),
     );
   },
   obtener: async (id) => memoria.get(id) ?? null,

@@ -1,12 +1,10 @@
-import { PRECIOS_CONFIRMADOS } from "./negocio.ts";
-
 const base = () =>
   process.env.PAYPAL_ENV === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
 
-/** En "live" exige además que los precios estén confirmados. */
-export const hayPayPal = () =>
+/** Con precios de ejemplo solo se permite el modo de pruebas de PayPal. */
+export const hayPayPal = (preciosDeEjemplo: boolean) =>
   !!(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET) &&
-  (PRECIOS_CONFIRMADOS || process.env.PAYPAL_ENV !== "live");
+  (!preciosDeEjemplo || process.env.PAYPAL_ENV !== "live");
 
 export type Orden = {
   id: string;
@@ -74,7 +72,8 @@ export const crearOrden = (eventoId: string, descripcion: string, usd: string) =
     purchase_units: [
       { custom_id: eventoId, description: descripcion, amount: { currency_code: "USD", value: usd } },
     ],
-    payment_source: { paypal: { experience_context: { shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" } } },
+    // No se fija payment_source: la misma orden sirve para PayPal y para tarjeta.
+    application_context: { shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" },
   });
 export const verOrden = (id: string) => paypal("GET", `/${encodeURIComponent(id)}`);
 export const capturarOrden = (id: string) => paypal("POST", `/${encodeURIComponent(id)}/capture`, {});

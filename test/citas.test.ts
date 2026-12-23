@@ -11,6 +11,7 @@ Object.assign(process.env, {
   PAYPAL_CLIENT_SECRET: "secreto",
 });
 
+delete process.env.DEMO;
 const { cancelarPago, citaDirecta, confirmarPago, disponibilidad, iniciarPago } = await import("../lib/citas.ts");
 const { diaSemana, fechasReservables, horasLibres, instante, estadoLocal } = await import("../lib/horario.ts");
 

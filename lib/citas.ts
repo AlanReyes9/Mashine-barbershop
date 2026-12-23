@@ -1,7 +1,8 @@
-import { calendario, esDemo, hayCalendario, type Evento } from "./calendario.ts";
-import { fechaLocal, horasLibres, instante, seCruzan, textoDia, textoHora, type Rango } from "./horario.ts";
-import { MAX_CITAS_POR_TELEFONO, MINUTOS_PARA_PAGAR, SERVICIOS, type Servicio } from "./negocio.ts";
+import { calendario, esDemo, hayCalendario, props, rangoDe, type Evento } from "./calendario.ts";
+import { fechaLocal, fechasReservables, horasLibres, instante, seCruzan, textoDia, textoHora } from "./horario.ts";
+import { MAX_CITAS_POR_TELEFONO, MINUTOS_PARA_PAGAR, type Servicio } from "./negocio.ts";
 import { capturarOrden, crearOrden, ErrorPayPal, hayPayPal, verOrden, type Orden } from "./paypal.ts";
+import { catalogo } from "./servicios.ts";
 
 /** Error con un mensaje que se le puede mostrar al cliente. */
 export class ErrorCita extends Error {
@@ -15,19 +16,14 @@ export class ErrorCita extends Error {
 }
 
 // retenida: esperando PayPal, caduca sola. cobrando: cobro sin confirmar, NO caduca.
-type Estado = "local" | "retenida" | "cobrando" | "pagada";
+export type Estado = "local" | "retenida" | "cobrando" | "pagada";
 type Datos = { servicio: Servicio; inicio: string; nombre: string; telefono: string };
 export type Cita = { servicio: string; inicio: string; nombre: string; pago: "local" | "pagado" | "revision" };
 
-const props = (e: Evento) => e.extendedProperties?.private ?? {};
-const caducada = (e: Evento, margen = 0) =>
+export const caducada = (e: Evento, margen = 0) =>
   props(e).estado === "retenida" && Number(props(e).vence) < Date.now() + margen;
-const rangoDe = (e: Evento): Rango => ({
-  inicio: e.start.dateTime ? Date.parse(e.start.dateTime) : instante(e.start.date!),
-  fin: e.end.dateTime ? Date.parse(e.end.dateTime) : instante(e.end.date!),
-});
 
-function exigirCalendario() {
+export function exigirCalendario() {
   if (!hayCalendario())
     throw new ErrorCita("sin-calendario", "Las reservas en línea no están disponibles. Escríbenos por WhatsApp.", 503);
 }
@@ -45,15 +41,20 @@ async function eventosDelDia(fecha: string) {
 
 export async function disponibilidad(servicioId: string, fecha: string) {
   exigirCalendario();
-  const servicio = SERVICIOS.find((s) => s.id === servicioId);
-  if (!servicio || !/^\d{4}-\d\d-\d\d$/.test(fecha)) throw new ErrorCita("datos", "Servicio o fecha no válidos.", 400);
-  return horasLibres(fecha, servicio.minutos, (await eventosDelDia(fecha)).map(rangoDe));
+  if (!fechasReservables().includes(fecha)) throw new ErrorCita("datos", "Ese día no se puede reservar.", 400);
+  const [{ servicios }, eventos] = await Promise.all([catalogo(), eventosDelDia(fecha)]);
+  const servicio = servicios.find((s) => s.id === servicioId);
+  if (!servicio) throw sinServicio();
+  return horasLibres(fecha, servicio.minutos, eventos.map(rangoDe));
 }
 
-export function validar(cuerpo: unknown): Datos {
+const sinServicio = () =>
+  new ErrorCita("servicio", "Ese servicio ya no está disponible. Recarga la página para ver los actuales.", 400);
+
+function validar(cuerpo: unknown, servicios: Servicio[]): Datos {
   const c = (cuerpo ?? {}) as Record<string, unknown>;
-  const servicio = SERVICIOS.find((s) => s.id === c.servicio);
-  if (!servicio) throw new ErrorCita("datos", "Elige un servicio.", 400);
+  const servicio = servicios.find((s) => s.id === c.servicio);
+  if (!servicio) throw sinServicio();
   const ms = typeof c.inicio === "string" ? Date.parse(c.inicio) : NaN;
   if (Number.isNaN(ms)) throw new ErrorCita("datos", "Elige una hora.", 400);
   const nombre = String(c.nombre ?? "").replace(/\s+/g, " ").trim();
@@ -67,7 +68,7 @@ export function validar(cuerpo: unknown): Datos {
 
 const TITULO: Record<Estado, string> = {
   local: "Paga en el local",
-  retenida: "Pagando en PayPal",
+  retenida: "Pagando en línea",
   cobrando: "VERIFICAR PAGO en PayPal",
   pagada: "PAGADO",
 };
@@ -103,7 +104,8 @@ async function reservar(d: Datos, estado: Estado): Promise<Evento> {
     extendedProperties: {
       private: {
         estado,
-        servicio: d.servicio.id,
+        // Copia del servicio: el barbero puede cambiarlo después desde el panel.
+        servicio: JSON.stringify(d.servicio),
         nombre: d.nombre,
         telefono: d.telefono,
         vence: String(Date.now() + MINUTOS_PARA_PAGAR * 60_000),
@@ -130,8 +132,10 @@ async function reservar(d: Datos, estado: Estado): Promise<Evento> {
   return mia;
 }
 
+export const servicioDe = (e: Evento): Servicio => JSON.parse(props(e).servicio);
+
 const resumen = (e: Evento, pago: Cita["pago"]): Cita => ({
-  servicio: SERVICIOS.find((s) => s.id === props(e).servicio)?.nombre ?? "",
+  servicio: servicioDe(e).nombre,
   inicio: new Date(rangoDe(e).inicio).toISOString(),
   nombre: props(e).nombre,
   pago,
@@ -139,15 +143,16 @@ const resumen = (e: Evento, pago: Cita["pago"]): Cita => ({
 
 /** Cita que se paga en el local. En modo demostración también simula el pago por PayPal. */
 export async function citaDirecta(cuerpo: unknown): Promise<Cita> {
-  const simulaPago = esDemo() && (cuerpo as { pago?: string })?.pago === "paypal";
-  const e = await reservar(validar(cuerpo), simulaPago ? "pagada" : "local");
+  const simulaPago = esDemo() && (cuerpo as { pago?: string })?.pago !== "local";
+  const e = await reservar(validar(cuerpo, (await catalogo()).servicios), simulaPago ? "pagada" : "local");
   return resumen(e, simulaPago ? "pagado" : "local");
 }
 
 /** Guarda la hora y crea la orden de PayPal con el precio del servidor. */
 export async function iniciarPago(cuerpo: unknown): Promise<string> {
-  if (esDemo() || !hayPayPal()) throw new ErrorCita("sin-paypal", "El pago por PayPal no está disponible.", 503);
-  const d = validar(cuerpo);
+  const { servicios, ejemplo } = await catalogo();
+  if (esDemo() || !hayPayPal(ejemplo)) throw new ErrorCita("sin-paypal", "El pago en línea no está disponible.", 503);
+  const d = validar(cuerpo, servicios);
   const e = await reservar(d, "retenida");
   const usd = d.servicio.usd.toFixed(2);
   try {
@@ -182,7 +187,7 @@ export async function confirmarPago(ordenId: string): Promise<Cita> {
     throw new ErrorCita("importe", "El importe no coincide. No se hizo ningún cobro.", 400);
 
   const datos = {
-    servicio: SERVICIOS.find((s) => s.id === props(e).servicio)!,
+    servicio: servicioDe(e),
     nombre: props(e).nombre,
     telefono: props(e).telefono,
   };

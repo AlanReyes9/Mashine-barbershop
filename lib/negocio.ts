@@ -17,12 +17,9 @@ export type Servicio = {
   usd: number;
 };
 
-// OJO: servicios, duraciones y precios son EJEMPLOS. Cámbialos por los reales y
-// luego pon PRECIOS_CONFIRMADOS en true. Mientras sea false, la web avisa que
-// son de ejemplo y no cobra por PayPal de verdad.
-export const PRECIOS_CONFIRMADOS: boolean = false;
-
-export const SERVICIOS: Servicio[] = [
+// EJEMPLOS, solo para que la web no salga vacía. Los de verdad se ponen en /admin.
+// Mientras se usen estos, la web lo avisa y no cobra dinero real.
+export const SERVICIOS_EJEMPLO: Servicio[] = [
   { id: "corte", nombre: "Corte", minutos: 30, dop: 500, usd: 9 },
   { id: "corte-barba", nombre: "Corte y barba", minutos: 60, dop: 800, usd: 14 },
   { id: "barba", nombre: "Barba", minutos: 30, dop: 350, usd: 6 },
@@ -46,6 +43,8 @@ export const INTERVALO = 30;
 export const ANTELACION = 30;
 /** Días hacia adelante que se pueden reservar, contando hoy. */
 export const DIAS_VISIBLES = 14;
+/** Meses que se pueden organizar desde el panel. */
+export const MESES_PANEL = 6;
 /** Minutos que se guarda la hora mientras el cliente paga por PayPal. */
 export const MINUTOS_PARA_PAGAR = 15;
 /** Citas próximas que puede tener un mismo teléfono. */
