@@ -4,6 +4,6 @@ import { exigirSesion } from "../../../../lib/sesion.ts";
 
 export const GET = (req: Request) =>
   responder(async () => {
-    exigirSesion(req);
+    await exigirSesion(req);
     return agenda();
   });

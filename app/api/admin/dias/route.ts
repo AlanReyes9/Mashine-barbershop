@@ -4,7 +4,7 @@ import { exigirSesion } from "../../../../lib/sesion.ts";
 
 export const POST = (req: Request) =>
   responder(async () => {
-    exigirSesion(req);
+    await exigirSesion(req);
     await cambiarDia(await leerCuerpo(req));
     return agenda();
   });

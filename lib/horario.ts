@@ -1,4 +1,4 @@
-import { ANTELACION, DIAS_VISIBLES, HORARIO, INTERVALO } from "./negocio.ts";
+import type { Horario, Web } from "./negocio.ts";
 
 export const ZONA = "America/Santo_Domingo";
 // República Dominicana no cambia de hora: siempre UTC-4.
@@ -19,37 +19,66 @@ export const sumarDias = (fecha: string, n: number) =>
 
 export const diaSemana = (fecha: string) => new Date(`${fecha}T12:00:00Z`).getUTCDay();
 
-export function fechasReservables(ahora = Date.now()): string[] {
-  return Array.from({ length: DIAS_VISIBLES }, (_, i) => fechaLocal(ahora + i * 1440 * MIN));
+export function fechasReservables(dias: number, ahora = Date.now()): string[] {
+  return Array.from({ length: dias }, (_, i) => fechaLocal(ahora + i * 1440 * MIN));
 }
 
 export const seCruzan = (a: Rango, b: Rango) => a.inicio < b.fin && b.inicio < a.fin;
 
 /** Horas de inicio libres (ISO) para un día. */
-export function horasLibres(fecha: string, minutos: number, ocupados: Rango[], ahora = Date.now()): string[] {
-  if (!fechasReservables(ahora).includes(fecha)) return [];
-  const [abre, cierra] = HORARIO[diaSemana(fecha)];
+export function horasLibres(web: Pick<Web, "horario" | "reglas">, fecha: string, minutos: number, ocupados: Rango[], ahora = Date.now()): string[] {
+  const { intervalo, antelacion, diasVisibles } = web.reglas;
+  const turno = web.horario[diaSemana(fecha)];
+  if (!turno || !fechasReservables(diasVisibles, ahora).includes(fecha)) return [];
+  const [abre, cierra] = turno;
   const libres: string[] = [];
-  for (let m = abre * 60; m + minutos <= cierra * 60; m += INTERVALO) {
+  for (let m = abre; m + minutos <= cierra; m += intervalo) {
     const rango = { inicio: instante(fecha, m), fin: instante(fecha, m + minutos) };
-    if (rango.inicio < ahora + ANTELACION * MIN) continue;
+    if (rango.inicio < ahora + antelacion * MIN) continue;
     if (ocupados.some((o) => seCruzan(o, rango))) continue;
     libres.push(new Date(rango.inicio).toISOString());
   }
   return libres;
 }
 
-export function estadoLocal(ahora = Date.now()) {
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+
+export function estadoLocal(horario: Horario, ahora = Date.now()) {
   const hoy = fechaLocal(ahora);
-  const [abre, cierra] = HORARIO[diaSemana(hoy)];
-  if (ahora < instante(hoy, abre * 60)) return { abierto: false, texto: `Cerrado, abre hoy a las ${hora(abre)}` };
-  if (ahora < instante(hoy, cierra * 60)) return { abierto: true, texto: `Abierto hasta las ${hora(cierra)}` };
-  const [manana] = HORARIO[(diaSemana(hoy) + 1) % 7];
-  return { abierto: false, texto: `Cerrado, abre mañana a las ${hora(manana)}` };
+  const minuto = Math.floor((ahora - instante(hoy)) / MIN);
+  const d = diaSemana(hoy);
+  const turno = horario[d];
+  if (turno && minuto >= turno[0] && minuto < turno[1])
+    return { abierto: true, texto: `Abierto hasta las ${hora(turno[1])}` };
+  for (let i = 0; i <= 7; i++) {
+    const proximo = horario[(d + i) % 7];
+    if (!proximo || (i === 0 && minuto >= proximo[0])) continue;
+    const cuando = i === 0 ? "hoy" : i === 1 ? "mañana" : `el ${DIAS[(d + i) % 7]}`;
+    return { abierto: false, texto: `Cerrado, abre ${cuando} a las ${hora(proximo[0])}` };
+  }
+  return { abierto: false, texto: "Cerrado" };
 }
 
-/** 18 -> "6:00 p. m." */
-export const hora = (h: number) => `${h % 12 || 12}:00 ${h < 12 ? "a." : "p."}\u00a0m.`;
+/** 1110 -> "6:30 p. m." */
+export const hora = (m: number) =>
+  `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${m % 1440 < 720 ? "a." : "p."}\u00a0m.`;
+
+/** Junta los días seguidos con el mismo horario, de lunes a domingo. */
+export function resumenHorario(horario: Horario) {
+  const filas: { dias: number[]; nombre: string; horas: string }[] = [];
+  for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+    const horas = horario[d] ? `${hora(horario[d][0])} a ${hora(horario[d][1])}` : "Cerrado";
+    const ultima = filas.at(-1);
+    if (ultima?.horas === horas) ultima.dias.push(d);
+    else filas.push({ dias: [d], nombre: "", horas });
+  }
+  for (const f of filas) {
+    const [a, b] = [DIAS[f.dias[0]], DIAS[f.dias.at(-1)!]];
+    const n = f.dias.length === 1 ? a : f.dias.length === 2 ? `${a} y ${b}` : `${a} a ${b}`;
+    f.nombre = n[0].toUpperCase() + n.slice(1);
+  }
+  return filas;
+}
 
 const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("es-DO", { timeZone: ZONA, ...o });
 const fHora = fmt({ hour: "numeric", minute: "2-digit", hour12: true });

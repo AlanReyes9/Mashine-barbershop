@@ -2,26 +2,31 @@ import { calendario, props, rangoDe, type Evento } from "./calendario.ts";
 import { caducada, servicioDe, type Estado } from "./citas.ts";
 import { ErrorCita } from "./errores.ts";
 import { diaSemana, fechaLocal, fechasReservables, instante, sumarDias } from "./horario.ts";
-import { catalogo, type Catalogo } from "./servicios.ts";
-import { HORARIO, MESES_PANEL } from "./negocio.ts";
+import { ajustes } from "./ajustes.ts";
+import { MESES_PANEL, type Horario } from "./negocio.ts";
 
 // Un día no laborable es un evento de día completo en Google Calendar.
 // "panel": puesto desde /admin. "calendario": un evento propio que cubre todo el horario.
-export type Origen = "panel" | "calendario";
+// "horario": ese día de la semana no se abre.
+export type Origen = "panel" | "calendario" | "horario";
 export type CitaPanel = { id: string; inicio: string; servicio: string; nombre: string; telefono: string; estado: Estado };
-export type Agenda = { hoy: string; hasta: string; cerrados: Record<string, Origen>; citas: CitaPanel[]; catalogo: Catalogo };
+export type Agenda = { hoy: string; hasta: string; cerrados: Record<string, Origen>; citas: CitaPanel[] };
 
 const LIBRE = "libre";
 const ultimoDia = () => sumarDias(fechaLocal(Date.now()), MESES_PANEL * 30);
 
-function cerradosEn(eventos: Evento[], fechas: string[]) {
+function cerradosEn(horario: Horario, eventos: Evento[], fechas: string[]) {
   const cerrados: Record<string, Origen> = {};
   const bloqueos = eventos.filter((e) => e.status !== "cancelled" && e.transparency !== "transparent" && !props(e).estado);
   for (const f of fechas) {
-    const [abre, cierra] = HORARIO[diaSemana(f)];
+    const turno = horario[diaSemana(f)];
+    if (!turno) {
+      cerrados[f] = "horario";
+      continue;
+    }
     for (const e of bloqueos) {
       const r = rangoDe(e);
-      if (r.inicio > instante(f, abre * 60) || r.fin < instante(f, cierra * 60)) continue;
+      if (r.inicio > instante(f, turno[0]) || r.fin < instante(f, turno[1])) continue;
       if (props(e).tipo === LIBRE) cerrados[f] = "panel";
       else cerrados[f] ??= "calendario";
     }
@@ -31,18 +36,17 @@ function cerradosEn(eventos: Evento[], fechas: string[]) {
 
 /** Días cerrados entre los que el cliente puede reservar. */
 export async function diasCerrados(): Promise<string[]> {
-  const fechas = fechasReservables();
-  const eventos = await calendario().listar(instante(fechas[0]), instante(fechas.at(-1)!, 1440));
-  return Object.keys(cerradosEn(eventos, fechas));
+  const { horario, reglas } = await ajustes();
+  const fechas = fechasReservables(reglas.diasVisibles);
+  const eventos = await calendario.listar(instante(fechas[0]), instante(fechas.at(-1)!, 1440));
+  return Object.keys(cerradosEn(horario, eventos, fechas));
 }
 
 export async function agenda(): Promise<Agenda> {
   const hoy = fechaLocal(Date.now());
   const hasta = ultimoDia();
-  const [eventos, servicios] = await Promise.all([
-    calendario().listar(instante(hoy), instante(hasta, 1440)),
-    catalogo(),
-  ]);
+  const { horario } = await ajustes();
+  const eventos = await calendario.listar(instante(hoy), instante(hasta, 1440));
   const fechas: string[] = [];
   for (let f = hoy; f <= hasta; f = sumarDias(f, 1)) fechas.push(f);
   const citas = eventos
@@ -56,7 +60,7 @@ export async function agenda(): Promise<Agenda> {
       estado: props(e).estado as Estado,
     }))
     .sort((a, b) => a.inicio.localeCompare(b.inicio));
-  return { hoy, hasta, cerrados: cerradosEn(eventos, fechas), citas, catalogo: servicios };
+  return { hoy, hasta, cerrados: cerradosEn(horario, eventos, fechas), citas };
 }
 
 export async function cambiarDia(cuerpo: unknown) {
@@ -72,7 +76,7 @@ export async function cambiarDia(cuerpo: unknown) {
   )
     throw new ErrorCita("datos", "Esa fecha no se puede cambiar.", 400);
 
-  const cal = calendario();
+  const cal = calendario;
   const puestos = (await cal.listar(instante(fecha), instante(fecha, 1440), `tipo=${LIBRE}`)).filter(
     (e) => e.start.date === fecha,
   );

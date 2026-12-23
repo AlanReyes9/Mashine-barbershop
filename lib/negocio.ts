@@ -1,11 +1,4 @@
-// Datos de la barbería. Todo lo que Miguel puede querer cambiar está aquí.
-
-export const NEGOCIO = {
-  nombre: "The Mashine Barbershop",
-  telefono: "829-348-0152",
-  whatsapp: "18293480152",
-  instagram: "miguel_duran02",
-};
+// Tipos y valores iniciales. Todo esto se cambia desde el panel (/admin).
 
 export type Servicio = {
   id: string;
@@ -16,38 +9,61 @@ export type Servicio = {
   /** Precio en dólares: PayPal no procesa pesos dominicanos. */
   usd: number;
 };
+/** Apertura y cierre en minutos desde medianoche. null: ese día no se abre. */
+export type Horario = ([abre: number, cierra: number] | null)[];
+export type Reglas = {
+  /** Cada cuántos minutos puede empezar una cita. */
+  intervalo: number;
+  /** Antelación mínima para reservar, en minutos. */
+  antelacion: number;
+  /** Días hacia adelante que se pueden reservar, contando hoy. */
+  diasVisibles: number;
+  /** Citas próximas que puede tener un mismo teléfono. */
+  maxCitas: number;
+  /** Avisos en el teléfono del barbero, en minutos antes de cada cita. */
+  avisos: number[];
+};
+export type Contacto = { telefono: string; instagram: string; direccion: string };
+export type Textos = { lema: string; versiculo: string; cita: string };
 
-// EJEMPLOS, solo para que la web no salga vacía. Los de verdad se ponen en /admin.
-// Mientras se usen estos, la web lo avisa y no cobra dinero real.
-export const SERVICIOS_EJEMPLO: Servicio[] = [
-  { id: "corte", nombre: "Corte", minutos: 30, dop: 500, usd: 9 },
-  { id: "corte-barba", nombre: "Corte y barba", minutos: 60, dop: 800, usd: 14 },
-  { id: "barba", nombre: "Barba", minutos: 30, dop: 350, usd: 6 },
-  { id: "nino", nombre: "Corte de niño", minutos: 30, dop: 400, usd: 7 },
-];
-
-/** Horario por día de la semana (0 = domingo), en horas de 24. */
-export const HORARIO: Record<number, [abre: number, cierra: number]> = {
-  0: [10, 22],
-  1: [10, 21],
-  2: [18, 22],
-  3: [18, 22],
-  4: [18, 22],
-  5: [10, 21],
-  6: [10, 22],
+/** Lo que cualquiera puede ver. */
+export type Web = {
+  contacto: Contacto;
+  textos: Textos;
+  /** Índice 0 = domingo. */
+  horario: Horario;
+  reglas: Reglas;
+  servicios: Servicio[];
+  /** Fotos de la portada: de /public/fotos o subidas desde el panel. */
+  fotos: string[];
 };
 
-/** Cada cuántos minutos puede empezar una cita. */
-export const INTERVALO = 30;
-/** Antelación mínima para reservar, en minutos. */
-export const ANTELACION = 30;
-/** Días hacia adelante que se pueden reservar, contando hoy. */
-export const DIAS_VISIBLES = 14;
-/** Avisos del teléfono, en minutos antes de cada cita (máximo 5). */
-export const AVISOS = [60, 10];
+const h = (abre: number, cierra: number): [number, number] => [abre * 60, cierra * 60];
+
+export const INICIAL: Web = {
+  contacto: { telefono: "829-348-0152", instagram: "miguel_duran02", direccion: "" },
+  textos: {
+    lema: "Reserva tu corte en un minuto, elige tu hora y llega directo a la silla.",
+    versiculo:
+      "No temas, porque yo estoy contigo; no te angusties, porque yo soy tu Dios. Te fortaleceré y te ayudaré; te sostendré con la diestra de mi justicia.",
+    cita: "Isaías 41:10",
+  },
+  horario: [h(10, 22), h(10, 21), h(18, 22), h(18, 22), h(18, 22), h(10, 21), h(10, 22)],
+  reglas: { intervalo: 30, antelacion: 30, diasVisibles: 14, maxCitas: 3, avisos: [60, 10] },
+  servicios: [],
+  fotos: ["silla.webp", "herramientas.webp", "corte.webp"],
+};
+
 /** Meses que se pueden organizar desde el panel. */
 export const MESES_PANEL = 6;
 /** Minutos que se guarda la hora mientras el cliente paga por PayPal. */
 export const MINUTOS_PARA_PAGAR = 15;
-/** Citas próximas que puede tener un mismo teléfono. */
-export const MAX_CITAS_POR_TELEFONO = 3;
+export const MAX_SERVICIOS = 30;
+export const MAX_FOTOS = 8;
+
+/** Número con código de país, para enlaces de WhatsApp. */
+export function numeroCompleto(telefono: string) {
+  const n = telefono.replace(/\D/g, "");
+  return n.length === 10 ? `1${n}` : n;
+}
+export const urlFoto = (f: string) => (f.includes(".") ? `/fotos/${f}` : `/api/fotos/${f}`);

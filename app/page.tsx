@@ -1,73 +1,63 @@
+import Portada from "./Portada.tsx";
 import Reserva from "./Reserva.tsx";
-import { modo } from "../lib/conexion.ts";
-import { diaSemana, estadoLocal, fechaLocal, fechasReservables } from "../lib/horario.ts";
-import { NEGOCIO } from "../lib/negocio.ts";
-import { hayPayPal } from "../lib/paypal.ts";
-import { catalogo } from "../lib/servicios.ts";
+import { ajustes } from "../lib/ajustes.ts";
+import { pagoEnLinea } from "../lib/citas.ts";
+import { conectado } from "../lib/conexion.ts";
+import { diaSemana, estadoLocal, fechaLocal, fechasReservables, resumenHorario } from "../lib/horario.ts";
+import { INICIAL, numeroCompleto } from "../lib/negocio.ts";
 
 export const dynamic = "force-dynamic";
 
-const HORARIO_TEXTO = [
-  { dias: [1, 5], nombre: "Lunes y viernes", horas: "10:00 a. m. a 9:00 p. m." },
-  { dias: [2, 3, 4], nombre: "Martes, miércoles y jueves", horas: "6:00 p. m. a 10:00 p. m." },
-  { dias: [6, 0], nombre: "Sábados y domingos", horas: "10:00 a. m. a 10:00 p. m." },
-];
-
 export default async function Pagina() {
   const ahora = Date.now();
-  const local = estadoLocal(ahora);
+  // Si los ajustes no cargan, la página sale igual y ofrece reservar por WhatsApp.
+  const a = await ajustes().catch((e) => (console.error(e), INICIAL));
+  const { contacto, textos, horario } = a;
+  const local = estadoLocal(horario, ahora);
   const hoy = diaSemana(fechaLocal(ahora));
-  // Si Google no responde, la página sale igual y ofrece reservar por WhatsApp.
-  const activo = await modo().catch((e) => (console.error(e), "nada" as const));
-  const demo = activo === "demo";
-  const oferta = activo === "nada" ? undefined : await catalogo().catch((e) => void console.error(e));
-  const ejemplo = oferta?.ejemplo ?? false;
-  const paypal = demo ? "demo" : hayPayPal(ejemplo) ? process.env.PAYPAL_CLIENT_ID! : null;
-  const whatsapp = `https://wa.me/${NEGOCIO.whatsapp}`;
+  const whatsapp = `https://wa.me/${numeroCompleto(contacto.telefono)}`;
 
   return (
     <>
-      {demo && (
-        <p className="aviso">
-          Sitio de prueba: las citas y los pagos no son reales
-          {ejemplo && ", y los servicios y precios son de ejemplo"}.
-        </p>
-      )}
-      <header className="barra">
+      <header className="barra fija">
         <a href="/" className="marca">The Mashine Barbershop</a>
         <nav>
           <a href="#horario">Horario</a>
-          <a href={whatsapp}>WhatsApp</a>
+          <a href="#reservar" className="boton chico">Reservar</a>
         </nav>
       </header>
       <main>
         <section className="portada">
+          <Portada fotos={a.fotos} />
           <div className="portada-texto">
             <h1>
-              <span className="the">The</span>
-              <span className="mashine">Mashine</span>
+              <span className="the">The</span> <span className="mashine">Mashine</span>{" "}
               <span className="barbershop">Barbershop</span>
             </h1>
-            <p>Reserva tu corte en un minuto. Paga con tarjeta, con PayPal o cuando llegues.</p>
-            <a className="boton" href="#reservar">Reservar cita</a>
+            <p>{textos.lema}</p>
+            <div className="portada-accion">
+              <a className="boton" href="#reservar">Reservar cita</a>
+              <p className={local.abierto ? "local abierto" : "local"}>{local.texto}</p>
+            </div>
           </div>
-          <div className={local.abierto ? "poste gira" : "poste"} aria-hidden="true"><div /></div>
         </section>
+        <div className="franja" aria-hidden="true" />
 
         <section className="reservar" id="reservar">
           <Reserva
-            fechas={fechasReservables(ahora)}
-            paypal={paypal}
-            servicios={oferta?.servicios ?? []}
-            preciosDeEjemplo={ejemplo}
+            fechas={fechasReservables(a.reglas.diasVisibles, ahora)}
+            paypal={pagoEnLinea(a)}
+            servicios={a.servicios}
+            abierta={conectado(a) && a.servicios.length > 0}
+            telefono={contacto.telefono}
           />
         </section>
 
         <section className="horario" id="horario">
-          <div>
+          <div className="aparece">
             <h2>Horario</h2>
             <dl>
-              {HORARIO_TEXTO.map((h) => (
+              {resumenHorario(horario).map((h) => (
                 <div key={h.nombre} className={h.dias.includes(hoy) ? "hoy" : undefined}>
                   <dt>{h.nombre}</dt>
                   <dd>{h.horas}</dd>
@@ -75,21 +65,31 @@ export default async function Pagina() {
               ))}
             </dl>
           </div>
-          <div>
+          <div className="aparece">
             <h2>Contacto</h2>
             <ul>
-              <li><a href={whatsapp}>WhatsApp {NEGOCIO.telefono}</a></li>
-              <li><a href={`https://www.instagram.com/${NEGOCIO.instagram}/`}>Instagram @{NEGOCIO.instagram}</a></li>
+              <li><a href={whatsapp}>WhatsApp {contacto.telefono}</a></li>
+              {contacto.instagram && (
+                <li><a href={`https://www.instagram.com/${contacto.instagram}/`}>Instagram @{contacto.instagram}</a></li>
+              )}
+              {contacto.direccion && (
+                <li>
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contacto.direccion)}`}>
+                    {contacto.direccion}
+                  </a>
+                </li>
+              )}
             </ul>
           </div>
         </section>
       </main>
       <footer className="pie">
-        <blockquote>
-          No temas, porque yo estoy contigo; no te angusties, porque yo soy tu Dios. Te fortaleceré y te ayudaré; te
-          sostendré con la diestra de mi justicia.
-          <cite>Isaías 41:10</cite>
-        </blockquote>
+        {textos.versiculo && (
+          <blockquote className="aparece">
+            {textos.versiculo}
+            {textos.cita && <cite>{textos.cita}</cite>}
+          </blockquote>
+        )}
         <a href="/admin">Panel del barbero</a>
       </footer>
     </>

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Cita } from "../lib/citas.ts";
 import { textoDia, textoHora } from "../lib/horario.ts";
-import { NEGOCIO, type Servicio } from "../lib/negocio.ts";
+import { numeroCompleto, type Servicio } from "../lib/negocio.ts";
 import { api, type ErrorAPI } from "./api.ts";
 
-type Props = { fechas: string[]; paypal: string | null; servicios: Servicio[]; preciosDeEjemplo: boolean };
+type Props = { fechas: string[]; paypal: string | null; servicios: Servicio[]; abierta: boolean; telefono: string };
 type Acciones = { restart: () => void };
 type Fuente = "card" | "paypal";
 type Botones = { isEligible: () => boolean; render: (el: HTMLElement) => Promise<void>; close: () => Promise<void> };
@@ -46,8 +46,7 @@ const TRAMOS: [string, (h: number) => boolean][] = [
 ];
 const horaRD = (iso: string) => (new Date(iso).getUTCHours() + 20) % 24;
 
-export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }: Props) {
-  const disponible = servicios.length > 0;
+export default function Reserva({ fechas, paypal, servicios, abierta: disponible, telefono: telefonoLocal }: Props) {
   const [servicioId, setServicio] = useState(servicios[0]?.id);
   const [fecha, setFecha] = useState(fechas[0]);
   const [cerrados, setCerrados] = useState<string[] | null>(null);
@@ -97,7 +96,9 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
   }, [servicioId, fecha, vuelta, disponible, cerrados]);
 
   useEffect(() => {
-    if (cita) titulo.current?.focus();
+    if (!cita) return;
+    titulo.current?.focus({ preventScroll: true });
+    titulo.current?.closest(".reservar")?.scrollIntoView({ block: "start" });
   }, [cita]);
 
   function mostrarError(e: unknown) {
@@ -111,11 +112,11 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
 
   async function enviar(ev: React.FormEvent) {
     ev.preventDefault();
-    if (enLinea && paypal !== "demo") return;
+    if (enLinea) return;
     setError("");
     setEnviando(true);
     try {
-      setCita((await api<{ cita: Cita }>("/api/citas", { servicio: servicioId, inicio, nombre, telefono, pago })).cita);
+      setCita((await api<{ cita: Cita }>("/api/citas", { servicio: servicioId, inicio, nombre, telefono })).cita);
     } catch (e) {
       mostrarError(e);
     } finally {
@@ -123,7 +124,7 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
     }
   }
 
-  if (cita) return <Confirmada cita={cita} titulo={titulo} otra={() => {
+  if (cita) return <Confirmada cita={cita} telefono={telefonoLocal} titulo={titulo} otra={() => {
     setCita(null);
     setInicio("");
     setVuelta((v) => v + 1);
@@ -133,8 +134,15 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
     return (
       <div className="hoja confirmada">
         <h2>Reserva por WhatsApp</h2>
-        <p>La reserva en línea estará lista pronto. Mientras tanto, escríbenos y te apartamos la hora.</p>
-        <a className="boton" href={`https://wa.me/${NEGOCIO.whatsapp}`}>Escribir al {NEGOCIO.telefono}</a>
+        <p>Escríbenos el servicio y la hora que quieres, y te apartamos la silla.</p>
+        {servicios.length > 0 && (
+          <dl>
+            {servicios.map((s) => (
+              <div key={s.id}><dt>{s.nombre}</dt><dd>RD${s.dop.toLocaleString("en-US")}</dd></div>
+            ))}
+          </dl>
+        )}
+        <a className="boton" href={`https://wa.me/${numeroCompleto(telefonoLocal)}`}>Escribir al {telefonoLocal}</a>
       </div>
     );
 
@@ -158,7 +166,6 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
               </label>
             ))}
           </div>
-          {preciosDeEjemplo && <p className="nota">Precios de ejemplo. Confírmalos por WhatsApp.</p>}
         </fieldset>
 
         <fieldset>
@@ -188,7 +195,7 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
                 <button type="button" className="enlace" onClick={() => setVuelta((v) => v + 1)}>Volver a cargar</button>
               </p>
             ) : !horas ? (
-              <p>Buscando horas libres…</p>
+              <p className="buscando">Buscando horas libres…</p>
             ) : horas.length === 0 ? (
               <p>No quedan horas libres este día. Prueba con otro.</p>
             ) : (
@@ -254,7 +261,7 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
         </p>
         {enLinea && <p className="nota">Se cobra en dólares y lo procesa PayPal. No necesitas cuenta para pagar con tarjeta.</p>}
         {error && <p className="error" role="alert">{error}</p>}
-        {enLinea && paypal && paypal !== "demo" ? (
+        {enLinea && paypal ? (
           listo ? (
             <PayPal
               key={pago}
@@ -271,7 +278,7 @@ export default function Reserva({ fechas, paypal, servicios, preciosDeEjemplo }:
         ) : (
           <>
             <button className="boton" disabled={!listo || enviando}>
-              {enviando ? "Reservando…" : enLinea ? "Simular pago y reservar" : "Reservar cita"}
+              {enviando ? "Reservando…" : "Reservar cita"}
             </button>
             {!listo && <p className="nota">{inicio ? "Escribe tu nombre y teléfono para continuar." : "Elige una hora para continuar."}</p>}
           </>
@@ -371,11 +378,15 @@ function PayPal({ fuente, clientId, datos, alPagar, alFallar, limpiar }: {
   );
 }
 
-function Confirmada({ cita, titulo, otra }: { cita: Cita; titulo: React.RefObject<HTMLHeadingElement | null>; otra: () => void }) {
+function Confirmada({ cita, telefono, titulo, otra }: { cita: Cita; telefono: string; titulo: React.RefObject<HTMLHeadingElement | null>; otra: () => void }) {
   const cuando = `${textoDia(cita.inicio)} a las ${textoHora(cita.inicio)}`;
   const mensaje = `Hola, soy ${cita.nombre}. Reservé ${cita.servicio} para el ${cuando}.`;
   return (
     <div className="hoja confirmada">
+      <svg className="hecho" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+        <circle cx="32" cy="32" r="32" />
+        <path d="M19 33l9 9 18-20" pathLength="1" />
+      </svg>
       <h2 ref={titulo} tabIndex={-1}>Tu cita está reservada</h2>
       <p className="cuando">{cuando}</p>
       <dl>
@@ -387,7 +398,7 @@ function Confirmada({ cita, titulo, otra }: { cita: Cita; titulo: React.RefObjec
         </div>
       </dl>
       <p>Si necesitas cambiarla o cancelarla, avísanos por WhatsApp.</p>
-      <a className="boton" href={`https://wa.me/${NEGOCIO.whatsapp}?text=${encodeURIComponent(mensaje)}`}>Escribir por WhatsApp</a>
+      <a className="boton" href={`https://wa.me/${numeroCompleto(telefono)}?text=${encodeURIComponent(mensaje)}`}>Escribir por WhatsApp</a>
       <button type="button" className="enlace" onClick={otra}>Reservar otra cita</button>
     </div>
   );

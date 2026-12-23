@@ -1,10 +1,6 @@
-const base = () =>
-  process.env.PAYPAL_ENV === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
+import { ajustes } from "./ajustes.ts";
 
-/** Con precios de ejemplo solo se permite el modo de pruebas de PayPal. */
-export const hayPayPal = (preciosDeEjemplo: boolean) =>
-  !!(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET) &&
-  (!preciosDeEjemplo || process.env.PAYPAL_ENV !== "live");
+const API = "https://api-m.paypal.com";
 
 export type Orden = {
   id: string;
@@ -26,25 +22,42 @@ export class ErrorPayPal extends Error {
   }
 }
 
-let token: { valor: string; vence: number } | undefined;
-
-async function accessToken() {
-  if (token && token.vence > Date.now() + 60_000) return token.valor;
-  const cred = Buffer.from(`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`).toString("base64");
-  const r = await fetch(`${base()}/v1/oauth2/token`, {
+type Claves = { clientId: string; clientSecret: string };
+const pedirToken = (c: Claves, base = API) =>
+  fetch(`${base}/v1/oauth2/token`, {
     method: "POST",
-    headers: { Authorization: `Basic ${cred}` },
+    headers: { Authorization: `Basic ${Buffer.from(`${c.clientId}:${c.clientSecret}`).toString("base64")}` },
     body: new URLSearchParams({ grant_type: "client_credentials" }),
     signal: AbortSignal.timeout(10_000),
   });
-  if (!r.ok) throw new ErrorPayPal(r.status, undefined, "credenciales rechazadas");
+
+/** Pregunta a PayPal si las claves sirven para cobrar de verdad. */
+export async function comprobarClaves(c: Claves): Promise<"bien" | "pruebas" | "mal"> {
+  const r = await pedirToken(c);
+  if (r.ok) return "bien";
+  if (r.status !== 401 && r.status !== 400) throw new ErrorPayPal(r.status, undefined, "no se pudieron comprobar las claves");
+  const s = await pedirToken(c, "https://api-m.sandbox.paypal.com").catch(() => null);
+  return s?.ok ? "pruebas" : "mal";
+}
+
+let token: { de: string; valor: string; vence: number } | undefined;
+
+async function accessToken() {
+  // Aunque el pago en línea se apague, los pagos ya empezados deben terminar.
+  const c = (await ajustes()).paypal;
+  if (!c) throw new ErrorPayPal(503, undefined, "sin claves");
+  const de = `${c.clientId}:${c.clientSecret}`;
+  if (token?.de === de && token.vence > Date.now() + 60_000) return token.valor;
+  const r = await pedirToken(c);
+  // 503: que falle la autorización nunca significa que el cobro fue rechazado.
+  if (!r.ok) throw new ErrorPayPal(503, undefined, `credenciales rechazadas (${r.status})`);
   const d = await r.json();
-  token = { valor: d.access_token, vence: Date.now() + d.expires_in * 1000 };
+  token = { de, valor: d.access_token, vence: Date.now() + d.expires_in * 1000 };
   return token.valor;
 }
 
 async function paypal(metodo: string, ruta: string, cuerpo?: object): Promise<Orden> {
-  const r = await fetch(`${base()}/v2/checkout/orders${ruta}`, {
+  const r = await fetch(`${API}/v2/checkout/orders${ruta}`, {
     method: metodo,
     headers: {
       Authorization: `Bearer ${await accessToken()}`,

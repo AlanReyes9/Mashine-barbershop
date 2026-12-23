@@ -1,9 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { accessToken, modo } from "./conexion.ts";
-import { sinCalendario } from "./errores.ts";
+import { accessToken } from "./conexion.ts";
 import { instante, type Rango } from "./horario.ts";
 
-// Google Calendar es la única "base de datos": lo que esté ocupado ahí no se
+// Las citas viven solo en Google Calendar: lo que esté ocupado ahí no se
 // puede reservar, y borrar un evento libera la hora.
 
 export type Evento = {
@@ -52,7 +50,7 @@ async function google(metodo: string, ruta: string, cuerpo?: object) {
   return r.status === 204 ? {} : r.json();
 }
 
-const deGoogle: Calendario = {
+export const calendario: Calendario = {
   async listar(desde, hasta, propiedad) {
     const eventos: Evento[] = [];
     let pagina: string | undefined;
@@ -83,45 +81,3 @@ const deGoogle: Calendario = {
     await google("DELETE", `/${encodeURIComponent(id)}`);
   },
 };
-
-// Modo demostración: citas en memoria, se pierden al reiniciar.
-const global_ = globalThis as unknown as { citasDemo?: Map<string, Evento> };
-const memoria = (global_.citasDemo ??= new Map());
-
-const deDemo: Calendario = {
-  async listar(desde, hasta, propiedad) {
-    const [k, v] = propiedad?.split("=") ?? [];
-    return [...memoria.values()].filter(
-      (e) =>
-        rangoDe(e).inicio < hasta && rangoDe(e).fin > desde && (!k || props(e)[k] === v),
-    );
-  },
-  obtener: async (id) => memoria.get(id) ?? null,
-  async crear(e) {
-    const nuevo = { ...e, id: randomUUID(), created: new Date().toISOString() };
-    memoria.set(nuevo.id, nuevo);
-    return nuevo;
-  },
-  async cambiar(id, e) {
-    memoria.set(id, { ...memoria.get(id)!, ...e });
-  },
-  async borrar(id) {
-    memoria.delete(id);
-  },
-};
-
-/** El de la cuenta de Google conectada o, sin ella, el de demostración. */
-async function activo() {
-  const m = await modo();
-  if (m === "nada") throw sinCalendario();
-  return m === "demo" ? deDemo : deGoogle;
-}
-
-const elActivo: Calendario = {
-  listar: async (...a) => (await activo()).listar(...a),
-  obtener: async (...a) => (await activo()).obtener(...a),
-  crear: async (...a) => (await activo()).crear(...a),
-  cambiar: async (...a) => (await activo()).cambiar(...a),
-  borrar: async (...a) => (await activo()).borrar(...a),
-};
-export const calendario = () => elActivo;
