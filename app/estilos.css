@@ -1,0 +1,207 @@
+/* La fachada: pared naranja, puerta de aluminio negro con vinilo y el poste
+   de barbero, que solo gira cuando el local está abierto. */
+:root {
+  --pared: #e07b1f;
+  --tinta: #1b1015;
+  --vinilo: #2a1b22;
+  --vinilo-claro: #3b2931;
+  --acero: #cfc8cb;
+  --blanco: #fff;
+  --rojo: #c8202f;
+  --azul: #2b4a9f;
+  --rotulo: "Grenze", Georgia, serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--pared);
+  color: var(--tinta);
+  font: 400 1.0625rem/1.5 "Barlow", system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+h1, h2, p, dl, dd, fieldset, blockquote { margin: 0; padding: 0; }
+a { color: inherit; text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--tinta); outline-offset: 3px; }
+
+.aviso {
+  background: var(--tinta);
+  color: var(--blanco);
+  padding: 0.6rem 1.25rem;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.pared {
+  display: grid;
+  gap: 2rem;
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: 1.75rem 1rem 3rem;
+}
+
+/* En el móvil el horario va después de la reserva */
+.fachada { display: contents; }
+.poste { order: 1; }
+.puerta { order: 2; }
+.info { order: 3; }
+
+/* Rótulo */
+.rotulo h1 { font: 900 1rem/0.78 var(--rotulo); }
+.rotulo h1 span { display: block; }
+.rotulo .the { font-size: clamp(1.75rem, 8vw, 3.25rem); }
+.rotulo .mashine { font-size: clamp(4.6rem, 24.5vw, 9rem); letter-spacing: -0.025em; margin-left: -0.03em; }
+.rotulo .barbershop { font-size: clamp(2.45rem, 13vw, 4.8rem); margin-top: 0.12em; }
+.lema { max-width: 26rem; margin-top: 1.5rem; font-size: 1.25rem; line-height: 1.4; font-weight: 500; }
+
+/* Poste */
+.poste {
+  height: 2.25rem;
+  padding: 0 1.1rem;
+  border-radius: 0.6rem;
+  background: linear-gradient(#f4f1f2, #8f878b 55%, #5a5257);
+}
+.poste div {
+  height: 100%;
+  background: linear-gradient(#0005, #fff4 35%, #0000 60%, #0005),
+    repeating-linear-gradient(115deg, #fff 0 14px, var(--rojo) 14px 28px, #fff 28px 42px, var(--azul) 42px 56px);
+  background-size: 100% 100%, 61.79px 100%;
+}
+.gira div { animation: girar 2.4s linear infinite; }
+@keyframes girar { to { background-position: 0 0, 61.79px 0; } }
+
+/* Puerta */
+.puerta {
+  position: relative;
+  min-width: 0;
+  padding: 1.75rem 1.1rem;
+  background: var(--vinilo);
+  color: var(--blanco);
+  border: 10px solid #0c0709;
+  box-shadow: inset 0 0 0 1px #59464f;
+}
+.puerta :focus-visible { outline-color: var(--blanco); }
+.puerta h2 { font: 900 2.6rem/1 var(--rotulo); outline-offset: 6px; }
+.puerta fieldset { border: 0; min-width: 0; margin-top: 1.75rem; }
+.puerta legend { padding: 0; margin-bottom: 0.6rem; font-weight: 600; font-size: 1.15rem; }
+
+.opcion {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  background: var(--vinilo-claro);
+  border-radius: 4px;
+}
+.opcion input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.opcion:hover { background: #4d3842; }
+.opcion:has(:checked) { background: var(--blanco); color: var(--tinta); }
+.opcion:has(:focus-visible) { outline: 3px solid var(--pared); outline-offset: 2px; }
+.nombre { font-weight: 600; }
+.detalle { color: var(--acero); }
+.opcion:has(:checked) .detalle { color: #5b4c53; }
+.nota { margin-top: 0.6rem; color: var(--acero); font-size: 0.95rem; }
+
+.servicios { display: grid; gap: 0.4rem; }
+.servicios .opcion { display: grid; grid-template-columns: 1fr auto; padding: 0.7rem 0.9rem; }
+.servicios .precio { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.dias { display: flex; gap: 0.4rem; overflow-x: auto; padding: 5px 5px 0.6rem; margin: -5px -5px 0; scrollbar-width: thin; scrollbar-color: #7a6670 transparent; }
+.dias .opcion { flex: 0 0 4rem; padding: 0.5rem 0; text-align: center; line-height: 1.25; }
+.dias span { display: block; }
+.dias strong { font: 900 1.9rem/1 var(--rotulo); }
+
+.horas { min-height: 9rem; }
+.tramo { margin-bottom: 0.9rem; }
+.tramo > p { margin-bottom: 0.35rem; color: var(--acero); }
+.tramo > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.1rem, 1fr)); gap: 0.4rem; }
+.tramo .opcion { padding: 0.6rem 0.2rem; text-align: center; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.datos, .pagos { display: grid; gap: 0.9rem; }
+.pagos { gap: 0.4rem; }
+.datos input {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.7rem 0.8rem;
+  font: inherit;
+  color: var(--tinta);
+  background: var(--blanco);
+  border: 0;
+  border-radius: 4px;
+}
+.datos input:focus-visible { outline: 3px solid var(--pared); outline-offset: 2px; }
+.pagos .opcion { display: flex; justify-content: space-between; gap: 1rem; padding: 0.7rem 0.9rem; }
+
+.cierre { display: grid; gap: 0.9rem; margin-top: 1.75rem; }
+.resumen { font-size: 1.15rem; font-weight: 500; }
+.resumen span { display: block; font-size: 1rem; font-weight: 400; color: var(--acero); }
+.error { background: var(--blanco); color: #a01420; font-weight: 500; padding: 0.7rem 0.9rem; border-radius: 4px; }
+.paypal { background: var(--blanco); border-radius: 4px; padding: 0.9rem 0.9rem 0.3rem; }
+.paypal:empty { display: none; }
+
+.boton {
+  display: block;
+  width: 100%;
+  padding: 0.95rem 1rem;
+  font: 600 1.15rem/1.2 "Barlow", system-ui, sans-serif;
+  text-align: center;
+  text-decoration: none;
+  color: var(--blanco);
+  background: var(--rojo);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.boton:hover { background: #a91825; }
+.boton:disabled { background: #54424b; color: var(--acero); cursor: not-allowed; }
+.enlace { padding: 0.4rem 0; font: inherit; color: inherit; background: none; border: 0; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+
+.versiculo { margin-top: 2.25rem; max-width: 34rem; color: var(--acero); font-size: 0.95rem; }
+.versiculo cite { display: block; font-style: normal; font-weight: 600; margin-top: 0.2rem; }
+
+.confirmada { display: grid; gap: 1.25rem; align-content: start; }
+.confirmada .cuando { font-size: 1.5rem; line-height: 1.3; font-weight: 500; }
+.confirmada .cuando::first-letter { text-transform: uppercase; }
+.confirmada dl { display: grid; gap: 0.4rem; }
+.confirmada dl div { display: flex; justify-content: space-between; gap: 1rem; }
+.confirmada dt { color: var(--acero); }
+.confirmada dd { font-weight: 500; text-align: right; }
+.confirmada .versiculo { margin-top: 1rem; }
+
+/* Horario y contacto, pintados en la pared */
+.info h2 { font: 900 1.9rem/1.1 var(--rotulo); }
+.info dl { max-width: 27rem; margin-top: 1rem; }
+.info dl div { padding: 0.35rem 0; }
+.info .hoy { font-weight: 600; }
+.contacto { display: grid; gap: 0.5rem; justify-items: start; margin-top: 1.25rem; font-weight: 600; font-size: 1.15rem; }
+
+@media (min-width: 40rem) {
+  .servicios, .datos, .pagos { grid-template-columns: 1fr 1fr; }
+  .puerta { padding: 2.25rem 2rem; }
+  .info dl div { display: flex; justify-content: space-between; gap: 1rem; }
+}
+
+@media (min-width: 62rem) {
+  .pared {
+    grid-template-columns: minmax(0, 1fr) 3.25rem minmax(0, 38rem);
+    align-items: start;
+    column-gap: 2.5rem;
+    padding: 3.5rem 2.5rem 4rem;
+  }
+  .fachada { display: grid; gap: 3rem; position: sticky; top: 3.5rem; }
+  .rotulo .the { font-size: clamp(2.2rem, 3.6vw, 3rem); }
+  .rotulo .mashine { font-size: clamp(6rem, 10.4vw, 8.4rem); }
+  .rotulo .barbershop { font-size: clamp(3.2rem, 5.55vw, 4.48rem); }
+  .poste { position: sticky; top: 3.5rem; width: 3.25rem; height: min(34rem, calc(100vh - 7rem)); padding: 1.6rem 0; background: linear-gradient(90deg, #8f878b, #f4f1f2 35%, #8f878b 75%, #5a5257); }
+  .poste div {
+    background-image: linear-gradient(90deg, #0005, #fff4 35%, #0000 60%, #0005),
+      repeating-linear-gradient(155deg, #fff 0 18px, var(--rojo) 18px 36px, #fff 36px 54px, var(--azul) 54px 72px);
+    background-size: 100% 100%, 100% 79.44px;
+  }
+  .gira div { animation-name: subir; }
+  .puerta { border-width: 16px; padding: 2.5rem 2.25rem; }
+}
+@keyframes subir { to { background-position: 0 0, 0 -79.44px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .gira div { animation: none; }
+}
