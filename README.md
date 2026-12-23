@@ -12,7 +12,7 @@ Web de reservas con pago por PayPal y avisos en Google Calendar. Next.js, sin ba
 - **Próximas citas:** con el estado del pago y un enlace a WhatsApp.
 - **Servicios:** nombre, duración y precio en pesos y dólares. PayPal no procesa pesos dominicanos.
 
-Se entra con la contraseña de la variable `ADMIN_PASSWORD` (mínimo 10 caracteres). Todo se guarda en Google Calendar mediante su API; los servicios, en un evento con fecha 1 de enero de 2000 que no hay que borrar.
+Se entra con la contraseña de la variable `ADMIN_PASSWORD` (mínimo 8 caracteres). Todo se guarda en Google Calendar mediante su API; los servicios, en un evento con fecha 1 de enero de 2000 que no hay que borrar.
 
 ## Uso diario, desde Google Calendar
 

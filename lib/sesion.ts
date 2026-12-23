@@ -10,7 +10,7 @@ const VENTANA = 15 * 60_000;
 
 const contrasena = () => {
   const c = process.env.ADMIN_PASSWORD ?? "";
-  return c.length >= 10 ? c : null;
+  return c.length >= 8 ? c : null;
 };
 const hash = (s: string) => createHash("sha256").update(s).digest();
 const iguales = (a: string, b: string) => timingSafeEqual(hash(a), hash(b));
@@ -25,7 +25,7 @@ const fallos = new Map<string, { n: number; desde: number }>();
 /** Comprueba la contraseña y devuelve la cabecera Set-Cookie. */
 export function entrar(intento: unknown, ip: string) {
   const clave = contrasena();
-  if (!clave) throw new ErrorCita("sin-panel", "Falta configurar ADMIN_PASSWORD (mínimo 10 caracteres).", 503);
+  if (!clave) throw new ErrorCita("sin-panel", "Falta configurar ADMIN_PASSWORD (mínimo 8 caracteres).", 503);
   const ahora = Date.now();
   for (const [k, v] of fallos) if (ahora - v.desde > VENTANA) fallos.delete(k);
   const previo = fallos.get(ip);
