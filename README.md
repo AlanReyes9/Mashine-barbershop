@@ -3,14 +3,14 @@
 Web de reservas con pago por PayPal y avisos en Google Calendar. Next.js, sin base de datos: las citas viven en Google Calendar y los ajustes, cifrados, en Vercel Blob.
 
 - El cliente elige servicio, día y hora. Solo ve las horas libres dentro del horario del local.
-- Paga con tarjeta, con su cuenta de PayPal o en el local. Mientras paga, su hora queda guardada 15 minutos.
+- Paga con tarjeta, con su cuenta de PayPal o en el local. Si paga en línea, la cita se crea al cobrar: abrir PayPal y no pagar no deja nada en el calendario.
 - Cada cita aparece en Google Calendar con nombre, WhatsApp, servicio y estado del pago.
 
 ## Panel del barbero (`/admin`)
 
 Todo se configura ahí, sin tocar código ni Vercel:
 
-- **Agenda:** próximas citas y días que no trabajas.
+- **Agenda:** próximas citas, con un botón para eliminarlas, y días que no trabajas.
 - **Servicios:** nombre, duración y precio en pesos y dólares. PayPal no procesa pesos dominicanos.
 - **Horario:** horas de cada día, reglas de reserva y avisos en el teléfono.
 - **Mi web:** fotos de la portada, textos y contacto.
@@ -21,9 +21,9 @@ Mientras falten los servicios o la cuenta de Google, la web ofrece reservar por 
 
 ## Uso diario, desde Google Calendar
 
-- **Cancelar una cita:** borra el evento y la hora vuelve a estar libre. Si estaba pagada, el reembolso se hace desde PayPal.
+- **Cancelar una cita:** elimínala en el panel o borra el evento, y la hora vuelve a estar libre. Si estaba pagada, el reembolso se hace desde PayPal.
 - **Cerrar un rato o un día:** crea un evento a esas horas. Si es de día completo, márcalo como "Ocupado".
-- **Evento "VERIFICAR PAGO en PayPal":** PayPal no confirmó el cobro. Búscalo en tu cuenta de PayPal antes de borrar la cita.
+- **Evento "VERIFICAR PAGO en PayPal":** PayPal dejó el cobro en revisión o no contestó. El panel lo aclara solo al abrirse. Si sigue igual, búscalo en tu cuenta de PayPal antes de borrar la cita.
 
 ## Variables en Vercel
 

@@ -57,7 +57,7 @@ export const INICIAL: Web = {
 /** Meses que se pueden organizar desde el panel. */
 export const MESES_PANEL = 6;
 /** Minutos que se guarda la hora mientras el cliente paga por PayPal. */
-export const MINUTOS_PARA_PAGAR = 15;
+export const MINUTOS_PARA_PAGAR = 30;
 export const MAX_SERVICIOS = 30;
 export const MAX_FOTOS = 8;
 

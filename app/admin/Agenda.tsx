@@ -5,18 +5,20 @@ import type { Agenda, CitaPanel } from "../../lib/agenda.ts";
 import { fechaLocal, textoDia, textoHora } from "../../lib/horario.ts";
 import { api } from "../api.ts";
 
-const PAGO = { local: "Paga en el local", retenida: "Pagando en línea", cobrando: "Verificar pago en PayPal", pagada: "Pagado" };
+const PAGO: Record<CitaPanel["estado"], string> = { retenida: "", local: "Paga en el local", cobrando: "Verificar pago en PayPal", pagada: "Pagado" };
 const fmt = (fecha: string, o: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("es-DO", { timeZone: "UTC", ...o }).format(new Date(`${fecha}T12:00:00Z`));
 const largo = (f: string) => fmt(f, { weekday: "long", day: "numeric", month: "long" });
 const dos = (n: number) => String(n).padStart(2, "0");
 
-export function Dias({ agenda, alCambiar, alFallar, limpiar }: {
+type Props = {
   agenda: Agenda;
   alCambiar: (a: Agenda) => void;
   alFallar: (e: unknown) => void;
   limpiar: () => void;
-}) {
+};
+
+export function Dias({ agenda, alCambiar, alFallar, limpiar }: Props) {
   const [mes, setMes] = useState(agenda.hoy.slice(0, 7));
   const [guardando, setGuardando] = useState("");
   const [aviso, setAviso] = useState("");
@@ -113,7 +115,25 @@ export function Dias({ agenda, alCambiar, alFallar, limpiar }: {
   );
 }
 
-export function Citas({ agenda }: { agenda: Agenda }) {
+export function Citas({ agenda, alCambiar, alFallar, limpiar }: Props) {
+  const [elegida, setElegida] = useState("");
+  const [borrando, setBorrando] = useState(false);
+  const [aviso, setAviso] = useState("");
+
+  async function eliminar(c: CitaPanel) {
+    limpiar();
+    setBorrando(true);
+    try {
+      alCambiar(await api<Agenda>("/api/admin/citas", { id: c.id }, "DELETE"));
+      setAviso(`Cita de ${c.nombre} eliminada. La hora vuelve a estar libre.`);
+      setElegida("");
+    } catch (e) {
+      alFallar(e);
+    } finally {
+      setBorrando(false);
+    }
+  }
+
   const grupos = new Map<string, CitaPanel[]>();
   for (const c of agenda.citas) {
     const f = fechaLocal(Date.parse(c.inicio));
@@ -122,6 +142,7 @@ export function Citas({ agenda }: { agenda: Agenda }) {
   return (
     <section className="hoja">
       <h2>Próximas citas</h2>
+      <p role="status" className="estado">{aviso}</p>
       {grupos.size === 0 && <p>Todavía no hay citas. Cuando alguien reserve, aparecerá aquí.</p>}
       {[...grupos].map(([f, citas]) => (
         <div key={f} className="grupo">
@@ -137,7 +158,30 @@ export function Citas({ agenda }: { agenda: Agenda }) {
                   {c.nombre}
                   <span>{c.servicio}. {PAGO[c.estado]}.</span>
                 </div>
-                <a href={`https://wa.me/${c.telefono}`} aria-label={`Escribir a ${c.nombre} por WhatsApp`}>WhatsApp</a>
+                <p className="opciones">
+                  <a href={`https://wa.me/${c.telefono}`} aria-label={`Escribir a ${c.nombre} por WhatsApp`}>WhatsApp</a>
+                  {elegida !== c.id && (
+                    <button type="button" className="enlace" disabled={borrando} aria-label={`Eliminar la cita de ${c.nombre}`}
+                      onClick={() => { setAviso(""); setElegida(c.id); }}>
+                      Eliminar
+                    </button>
+                  )}
+                </p>
+                {elegida === c.id && (
+                  <div className="confirmar" role="group" aria-label={`Eliminar la cita de ${c.nombre}`}>
+                    <p>
+                      La hora quedará libre. {c.nombre} no recibe ningún aviso: escríbele por WhatsApp.
+                      {c.estado === "pagada" && " El dinero no se devuelve solo: hazlo desde PayPal."}
+                      {c.estado === "cobrando" && " Antes mira en PayPal si el pago llegó, porque puede que haya que devolverlo."}
+                    </p>
+                    <div className="acciones">
+                      <button type="button" className="boton" autoFocus disabled={borrando} onClick={() => eliminar(c)}>
+                        {borrando ? "Eliminando…" : "Eliminar cita"}
+                      </button>
+                      <button type="button" className="enlace" disabled={borrando} onClick={() => setElegida("")}>Conservar</button>
+                    </div>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

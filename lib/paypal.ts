@@ -6,7 +6,6 @@ export type Orden = {
   id: string;
   status: string;
   purchase_units: {
-    custom_id?: string;
     amount?: { currency_code: string; value: string };
     payments?: { captures?: { id: string; status: string }[] };
   }[];
@@ -79,11 +78,11 @@ async function paypal(metodo: string, ruta: string, cuerpo?: object): Promise<Or
   return JSON.parse(texto);
 }
 
-export const crearOrden = (eventoId: string, descripcion: string, usd: string) =>
+export const crearOrden = (descripcion: string, usd: string) =>
   paypal("POST", "", {
     intent: "CAPTURE",
     purchase_units: [
-      { custom_id: eventoId, description: descripcion, amount: { currency_code: "USD", value: usd } },
+      { description: descripcion, amount: { currency_code: "USD", value: usd } },
     ],
     // No se fija payment_source: la misma orden sirve para PayPal y para tarjeta.
     application_context: { shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" },

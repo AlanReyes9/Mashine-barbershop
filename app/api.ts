@@ -3,14 +3,14 @@ export class ErrorAPI extends Error {
 }
 
 /** Un Blob se envía tal cual; lo demás, como JSON. */
-export async function api<T>(ruta: string, cuerpo?: object): Promise<T> {
+export async function api<T>(ruta: string, cuerpo?: object, method = "POST"): Promise<T> {
   let r: Response;
   try {
     r = await fetch(
       ruta,
       cuerpo instanceof Blob
-        ? { method: "POST", body: cuerpo }
-        : cuerpo && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) },
+        ? { method, body: cuerpo }
+        : cuerpo && { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(cuerpo) },
     );
   } catch {
     throw new ErrorAPI("No hay conexión. Revisa tu internet e inténtalo otra vez.");

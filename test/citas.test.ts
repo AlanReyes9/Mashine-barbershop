@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { before, beforeEach, test } from "node:test";
 import { cobrar, codigo, configurar, falso } from "./falso.ts";
 
-const { cancelarPago, citaDirecta, confirmarPago, disponibilidad, iniciarPago } = await import("../lib/citas.ts");
+const { citaDirecta, confirmarPago, disponibilidad, iniciarPago } = await import("../lib/citas.ts");
+const { agenda, eliminarCita } = await import("../lib/agenda.ts");
 const { diaSemana, estadoLocal, fechasReservables, horasLibres, instante, resumenHorario } = await import("../lib/horario.ts");
 const { INICIAL } = await import("../lib/negocio.ts");
 
@@ -92,57 +93,109 @@ test("rechaza datos inválidos y demasiadas citas por teléfono", async () => {
   await assert.rejects(citaDirecta(await datos()), codigo("limite"));
 });
 
-test("PayPal: guarda la hora, cobra el precio del servidor y marca PAGADO", async () => {
+const hace = (min: number) => (unico().created = new Date(Date.now() - min * 60_000).toISOString());
+
+test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PAGADO", async () => {
   const d = await datos({ usd: 0.01 });
-  const id = await iniciarPago(d);
-  assert.deepEqual(ordenes.get(id).purchase_units[0].amount, { currency_code: "USD", value: "9.00" });
-  assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));
-  assert.equal((await confirmarPago(id)).pago, "pagado");
+  const p = await iniciarPago(d);
+  assert.equal(eventos.size, 0);
+  assert.ok((await disponibilidad("corte", fecha)).includes(d.inicio));
+  assert.deepEqual(ordenes.get(p.orden).purchase_units[0].amount, { currency_code: "USD", value: "9.00" });
+  assert.equal((await confirmarPago(p)).pago, "pagado");
   assert.match(unico().summary, /PAGADO/);
+  assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));
   falso.captura = () => assert.fail("no debe cobrar dos veces");
-  assert.equal((await confirmarPago(id)).pago, "pagado");
-  await cancelarPago(id);
+  assert.equal((await confirmarPago(p)).pago, "pagado");
   assert.equal(eventos.size, 1);
 });
 
-test("PayPal: no cobra si caducó y la hora queda libre", async () => {
-  const id = await iniciarPago(await datos());
-  unico().extendedProperties.private.vence = "1";
+test("PayPal: si la hora se ocupa mientras paga, no cobra", async () => {
+  const d = await datos();
+  const p = await iniciarPago(d);
+  await citaDirecta({ ...d, telefono: "829-555-0199" });
   falso.captura = () => assert.fail("no debe cobrar");
-  await assert.rejects(confirmarPago(id), codigo("caducada"));
-  await disponibilidad("corte", fecha);
+  await assert.rejects(confirmarPago(p), codigo("ocupada"));
+  assert.equal(eventos.size, 1);
+});
+
+test("PayPal: no cobra fuera de plazo ni con datos o importe cambiados", async (t) => {
+  const p = await iniciarPago(await datos());
+  const otro = await iniciarPago(await datos());
+  falso.captura = () => assert.fail("no debe cobrar");
+  await assert.rejects(confirmarPago({ ...p, orden: otro.orden }), codigo("datos"));
+  await assert.rejects(confirmarPago({ orden: p.orden }), codigo("datos"));
+  const [texto, sello] = p.reserva.split(".");
+  const r = JSON.parse(Buffer.from(texto, "base64url").toString());
+  const falsa = Buffer.from(JSON.stringify({ ...r, usd: "0.01" })).toString("base64url");
+  await assert.rejects(confirmarPago({ ...p, reserva: `${falsa}.${sello}` }), codigo("datos"));
+  ordenes.get(p.orden).purchase_units[0].amount.value = "0.01";
+  await assert.rejects(confirmarPago(p), codigo("importe"));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 31 * 60_000 });
+  await assert.rejects(confirmarPago(otro), codigo("caducada"));
   assert.equal(eventos.size, 0);
 });
 
-test("PayPal: rechaza una orden ajena que apunta a la misma cita", async () => {
-  await iniciarPago(await datos());
-  ordenes.set("FALSA0001", { id: "FALSA0001", status: "APPROVED", purchase_units: [{ custom_id: unico().id, amount: { currency_code: "USD", value: "0.01" } }] });
-  falso.captura = () => assert.fail("no debe cobrar");
-  await assert.rejects(confirmarPago("FALSA0001"), codigo("caducada"));
-});
-
-test("PayPal: tarjeta rechazada conserva la hora para reintentar", async () => {
-  const id = await iniciarPago(await datos());
+test("PayPal: un pago rechazado no deja cita y se puede reintentar", async () => {
+  const p = await iniciarPago(await datos());
   falso.captura = () => Response.json({ details: [{ issue: "INSTRUMENT_DECLINED" }] }, { status: 422 });
-  await assert.rejects(confirmarPago(id), codigo("rechazado"));
-  assert.equal(unico().extendedProperties.private.estado, "retenida");
-  falso.captura = cobrar();
-  assert.equal((await confirmarPago(id)).pago, "pagado");
-});
-
-test("PayPal: cobro dudoso o pendiente nunca pierde la cita", async () => {
-  const id = await iniciarPago(await datos());
-  falso.captura = () => new Response("caído", { status: 503 });
-  await assert.rejects(confirmarPago(id), codigo("sin-confirmar"));
-  unico().extendedProperties.private.vence = "1";
-  await disponibilidad("corte", fecha);
-  assert.match(unico().summary, /VERIFICAR PAGO/);
-  falso.captura = cobrar("PENDING");
-  assert.equal((await confirmarPago(id)).pago, "revision");
-});
-
-test("PayPal: cancelar libera la hora", async () => {
-  const id = await iniciarPago(await datos());
-  await cancelarPago(id);
+  await assert.rejects(confirmarPago(p), codigo("rechazado"));
   assert.equal(eventos.size, 0);
+  falso.captura = cobrar("DECLINED");
+  const q = await iniciarPago(await datos());
+  await assert.rejects(confirmarPago(q), codigo("rechazado"));
+  assert.equal(eventos.size, 0);
+  falso.captura = cobrar();
+  assert.equal((await confirmarPago(p)).pago, "pagado");
+});
+
+test("PayPal: si cobra pero se corta la respuesta, la cita queda pagada", async () => {
+  const p = await iniciarPago(await datos());
+  falso.captura = (o: any) => (cobrar()(o), new Response("caído", { status: 503 }));
+  assert.equal((await confirmarPago(p)).pago, "pagado");
+  assert.match(unico().summary, /PAGADO/);
+});
+
+test("PayPal: el panel aclara los cobros en duda", async () => {
+  // Nunca se cobró: se borra cuando ya nadie puede pagarla.
+  const p = await iniciarPago(await datos());
+  falso.captura = () => new Response("caído", { status: 503 });
+  await assert.rejects(confirmarPago(p), codigo("sin-confirmar"));
+  assert.deepEqual((await agenda()).citas, []);
+  hace(10);
+  assert.equal((await agenda()).citas[0].estado, "cobrando");
+  hace(40);
+  assert.deepEqual((await agenda()).citas, []);
+  assert.equal(eventos.size, 0);
+  // En revisión: se queda, y pasa a pagada cuando PayPal la acepta.
+  falso.captura = cobrar("PENDING");
+  const q = await iniciarPago(await datos());
+  assert.equal((await confirmarPago(q)).pago, "revision");
+  hace(40);
+  assert.equal((await agenda()).citas[0].estado, "cobrando");
+  ordenes.get(q.orden).purchase_units[0].payments.captures[0].status = "COMPLETED";
+  assert.equal((await agenda()).citas[0].estado, "pagada");
+});
+
+test("la agenda limpia las reservas sin pagar de la versión anterior", async () => {
+  await citaDirecta(await datos());
+  Object.assign(unico().extendedProperties.private, { estado: "retenida", vence: "1" });
+  assert.deepEqual((await agenda()).citas, []);
+  assert.equal(eventos.size, 0);
+});
+
+test("eliminar una cita libera la hora, pero no toca otros eventos ni un cobro en curso", async () => {
+  const d = await datos();
+  await citaDirecta(d);
+  const { id } = unico();
+  await eliminarCita({ id });
+  await eliminarCita({ id });
+  assert.ok((await disponibilidad("corte", fecha)).includes(d.inicio));
+  eventos.set("propio", { id: "propio", start: { dateTime: d.inicio }, end: { dateTime: d.inicio } });
+  await assert.rejects(eliminarCita({ id: "propio" }), codigo("datos"));
+  await assert.rejects(eliminarCita({}), codigo("datos"));
+  eventos.clear();
+  falso.captura = cobrar("PENDING");
+  await confirmarPago(await iniciarPago(d));
+  await assert.rejects(eliminarCita({ id: unico().id }), codigo("cobrando"));
+  assert.equal(eventos.size, 1);
 });

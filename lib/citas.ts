@@ -1,18 +1,19 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { calendario, props, rangoDe, type Evento } from "./calendario.ts";
-import { ajustes, type Ajustes } from "./ajustes.ts";
+import { ajustes, secreto, type Ajustes } from "./ajustes.ts";
 import { conectado } from "./conexion.ts";
 import { ErrorCita } from "./errores.ts";
 import { fechaLocal, fechasReservables, horasLibres, instante, seCruzan, textoDia, textoHora } from "./horario.ts";
 import { MINUTOS_PARA_PAGAR, type Servicio } from "./negocio.ts";
 import { capturarOrden, crearOrden, ErrorPayPal, verOrden, type Orden } from "./paypal.ts";
 
-// retenida: esperando PayPal, caduca sola. cobrando: cobro sin confirmar, NO caduca.
+// cobrando: PayPal está cobrando o no confirmó el cobro; ver revisarCobro.
+// retenida: ya no se crea. Son restos de cuando la hora se apartaba al abrir PayPal.
 export type Estado = "local" | "retenida" | "cobrando" | "pagada";
 type Datos = { servicio: Servicio; inicio: string; nombre: string; telefono: string };
 export type Cita = { servicio: string; inicio: string; nombre: string; pago: "local" | "pagado" | "revision" };
 
-export const caducada = (e: Evento, margen = 0) =>
-  props(e).estado === "retenida" && Number(props(e).vence) < Date.now() + margen;
+export const caducada = (e: Evento) => props(e).estado === "retenida" && Number(props(e).vence) < Date.now();
 
 /** Eventos que ocupan el día. Limpia de paso las reservas sin pagar ya caducadas. */
 async function eventosDelDia(fecha: string) {
@@ -70,20 +71,26 @@ function presentar(d: { servicio: Servicio; nombre: string; telefono: string }, 
   };
 }
 
-async function reservar(a: Ajustes, d: Datos, estado: Estado): Promise<Evento> {
-  const cal = calendario;
-  const fecha = fechaLocal(Date.parse(d.inicio));
-  const ocupada = () => new ErrorCita("ocupada", "Esa hora acaba de ocuparse. Elige otra.");
+const ocupada = () => new ErrorCita("ocupada", "Esa hora acaba de ocuparse. Elige otra.");
 
+/** Falla si la hora no está libre o el teléfono ya tiene demasiadas citas. */
+async function comprobar(a: Ajustes, d: Datos) {
+  const fecha = fechaLocal(Date.parse(d.inicio));
   if (!horasLibres(a, fecha, d.servicio.minutos, (await eventosDelDia(fecha)).map(rangoDe)).includes(d.inicio))
     throw ocupada();
 
-  const suyas = await cal.listar(Date.now(), Date.now() + 61 * 86_400_000, `telefono=${d.telefono}`);
+  const suyas = await calendario.listar(Date.now(), Date.now() + 61 * 86_400_000, `telefono=${d.telefono}`);
   if (suyas.filter((e) => !caducada(e)).length >= a.reglas.maxCitas)
     throw new ErrorCita("limite", "Ya tienes varias citas pendientes con este teléfono. Escríbenos por WhatsApp.");
+}
+
+async function reservar(a: Ajustes, d: Datos, estado: Estado, pago?: { orden: string; usd: string }): Promise<Evento> {
+  const cal = calendario;
+  const fecha = fechaLocal(Date.parse(d.inicio));
+  await comprobar(a, d);
 
   const mia = await cal.crear({
-    ...presentar(d, estado),
+    ...presentar(d, estado, pago && `\nOrden: ${pago.orden}`),
     start: { dateTime: d.inicio },
     end: { dateTime: new Date(Date.parse(d.inicio) + d.servicio.minutos * 60_000).toISOString() },
     reminders: { useDefault: false, overrides: a.reglas.avisos.map((minutes) => ({ method: "popup", minutes })) },
@@ -94,7 +101,7 @@ async function reservar(a: Ajustes, d: Datos, estado: Estado): Promise<Evento> {
         servicio: JSON.stringify(d.servicio),
         nombre: d.nombre,
         telefono: d.telefono,
-        vence: String(Date.now() + MINUTOS_PARA_PAGAR * 60_000),
+        ...pago,
       },
     },
   });
@@ -136,97 +143,135 @@ export async function citaDirecta(cuerpo: unknown): Promise<Cita> {
 /** ID público de PayPal si se puede pagar en línea. */
 export const pagoEnLinea = (a: Ajustes) => (conectado(a) && a.paypal?.activo ? a.paypal.clientId : null);
 
-/** Guarda la hora y crea la orden de PayPal con el precio del servidor. */
-export async function iniciarPago(cuerpo: unknown): Promise<string> {
+// Lo que el cliente quiere reservar viaja firmado en su navegador hasta que paga:
+// abrir PayPal no toca el calendario.
+type Reserva = { orden: string; usd: string; vence: number; datos: Datos };
+const firma = (texto: string) => createHmac("sha256", secreto("reserva")).update(texto).digest();
+
+function sellar(r: Reserva) {
+  const texto = Buffer.from(JSON.stringify(r)).toString("base64url");
+  return `${texto}.${firma(texto).toString("base64url")}`;
+}
+
+function abrir(cuerpo: unknown): Reserva {
+  const { orden, reserva } = (cuerpo ?? {}) as Record<string, unknown>;
+  const [texto, sello = ""] = typeof reserva === "string" ? reserva.split(".") : [""];
+  const dada = Buffer.from(sello, "base64url");
+  const buena = firma(texto);
+  if (dada.length === buena.length && timingSafeEqual(dada, buena)) {
+    const r: Reserva = JSON.parse(Buffer.from(texto, "base64url").toString());
+    if (r.orden === orden) return r;
+  }
+  throw new ErrorCita("datos", "No se hizo ningún cobro. Recarga la página y reserva otra vez.", 400);
+}
+
+/** Crea la orden de PayPal con el precio del servidor. La cita se crea al cobrar. */
+export async function iniciarPago(cuerpo: unknown): Promise<{ orden: string; reserva: string }> {
   const a = await ajustes();
   if (!pagoEnLinea(a)) throw new ErrorCita("sin-paypal", "El pago en línea no está disponible.", 503);
-  const d = validar(cuerpo, a.servicios);
-  const e = await reservar(a, d, "retenida");
-  const usd = d.servicio.usd.toFixed(2);
-  try {
-    const orden = await crearOrden(e.id, `${d.servicio.nombre}, ${textoDia(d.inicio)} ${textoHora(d.inicio)}`, usd);
-    await calendario.cambiar(e.id, { extendedProperties: { private: { ...props(e), orden: orden.id, usd } } });
-    return orden.id;
-  } catch (x) {
-    await calendario.borrar(e.id).catch(() => {});
-    throw x;
-  }
+  const datos = validar(cuerpo, a.servicios);
+  await comprobar(a, datos);
+  const usd = datos.servicio.usd.toFixed(2);
+  const { id } = await crearOrden(`${datos.servicio.nombre}, ${textoDia(datos.inicio)} ${textoHora(datos.inicio)}`, usd);
+  return { orden: id, reserva: sellar({ orden: id, usd, vence: Date.now() + MINUTOS_PARA_PAGAR * 60_000, datos }) };
 }
 
-async function citaDeOrden(orden: Orden) {
-  const id = orden.purchase_units[0]?.custom_id;
-  const e = id ? await calendario.obtener(id) : null;
-  // La orden debe ser la que creó el servidor: el client-id es público y
-  // cualquiera podría crear otra con el importe que quiera.
-  return e && props(e).orden === orden.id ? e : null;
-}
+const cobroDe = (o: Orden) => o.purchase_units[0]?.payments?.captures?.[0];
+const fallido = (estado?: string) => estado === "DECLINED" || estado === "FAILED";
 
-export async function confirmarPago(ordenId: string): Promise<Cita> {
+const marcarPagada = (e: Evento, cobro: string) =>
+  calendario.cambiar(e.id, {
+    ...presentar(
+      { servicio: servicioDe(e), nombre: props(e).nombre, telefono: props(e).telefono },
+      "pagada",
+      ` US$${props(e).usd}\nOrden: ${props(e).orden}\nTransacción: ${cobro}`,
+    ),
+    extendedProperties: { private: { ...props(e), estado: "pagada" } },
+  });
+
+/** El cliente aprobó el pago: se cobra y la cita solo se queda si PayPal no lo rechaza. */
+export async function confirmarPago(cuerpo: unknown): Promise<Cita> {
   const cal = calendario;
+  const { orden: ordenId, usd, vence, datos } = abrir(cuerpo);
   const orden = await verOrden(ordenId);
-  const e = await citaDeOrden(orden);
+  const dia = instante(fechaLocal(Date.parse(datos.inicio)));
+  let e = (await cal.listar(dia, dia + 86_400_000, `orden=${ordenId}`)).find((x) => x.status !== "cancelled");
   if (e && props(e).estado === "pagada") return resumen(e, "pagado");
-  // 30 s de margen para que nadie libere la hora justo mientras se cobra.
-  if (!e || (caducada(e, 30_000) && orden.status !== "COMPLETED"))
-    throw new ErrorCita("caducada", "Se acabó el tiempo para pagar y no se hizo ningún cobro. Elige la hora otra vez.");
-  const monto = orden.purchase_units[0].amount;
-  if (monto?.currency_code !== "USD" || monto.value !== props(e).usd)
-    throw new ErrorCita("importe", "El importe no coincide. No se hizo ningún cobro.", 400);
-
-  const datos = {
-    servicio: servicioDe(e),
-    nombre: props(e).nombre,
-    telefono: props(e).telefono,
-  };
-  const marcar = (estado: Estado, extra?: string) =>
-    cal.cambiar(e.id, {
-      ...presentar(datos, estado, extra),
-      extendedProperties: {
-        private: { ...props(e), estado, vence: String(Date.now() + MINUTOS_PARA_PAGAR * 60_000) },
-      },
+  if (!e) {
+    if (orden.status === "COMPLETED")
+      throw new ErrorCita("sin-confirmar", "Ese pago ya se hizo, pero la cita no está en la agenda. No pagues otra vez y escríbenos por WhatsApp.");
+    if (vence < Date.now())
+      throw new ErrorCita("caducada", "Se acabó el tiempo para pagar y no se hizo ningún cobro. Elige la hora otra vez.");
+    const monto = orden.purchase_units[0]?.amount;
+    if (monto?.currency_code !== "USD" || monto.value !== usd)
+      throw new ErrorCita("importe", "El importe no coincide. No se hizo ningún cobro.", 400);
+    // La hora se ocupa justo antes de cobrar: así dos clientes no pagan la misma
+    // y nadie paga sin cita si Google falla.
+    e = await reservar(await ajustes(), datos, "cobrando", { orden: ordenId, usd }).catch((x) => {
+      if (x instanceof ErrorCita && x.codigo === "ocupada")
+        throw new ErrorCita("ocupada", "Esa hora se ocupó mientras pagabas. No se hizo ningún cobro: elige otra.");
+      throw x;
     });
+  }
+  const { id } = e;
+  // Si no se pudiera borrar, revisarCobro lo quita más tarde.
+  const soltar = () => cal.borrar(id).catch((x) => console.error(x));
 
-  // Antes de cobrar se marca como "verificar": si algo falla a mitad, la cita no se pierde.
-  await marcar("cobrando", `\nOrden: ${ordenId}`);
   let final: Orden;
   try {
     final = orden.status === "COMPLETED" ? orden : await capturarOrden(ordenId);
   } catch (x) {
-    if (x instanceof ErrorPayPal && x.problema === "ORDER_ALREADY_CAPTURED") {
-      final = await verOrden(ordenId);
-    } else if (x instanceof ErrorPayPal && x.estado >= 400 && x.estado < 500) {
-      await marcar("retenida");
+    const rechazo = x instanceof ErrorPayPal && x.estado >= 400 && x.estado < 500 && x.problema !== "ORDER_ALREADY_CAPTURED";
+    if (rechazo) {
+      await soltar();
       if (x.problema === "INSTRUMENT_DECLINED")
         throw new ErrorCita("rechazado", "PayPal rechazó ese método de pago. Prueba con otro.", 402);
       console.error(x);
       throw new ErrorCita("no-cobrado", "PayPal no pudo completar el pago y no se hizo ningún cobro.", 402);
-    } else {
-      console.error(x);
+    }
+    // PayPal no contestó bien: puede que sí haya cobrado, así que se le pregunta.
+    console.error(x);
+    const ahora = await verOrden(ordenId).catch(() => null);
+    if (!ahora || !cobroDe(ahora))
       throw new ErrorCita(
         "sin-confirmar",
         "No pudimos confirmar el pago. Tu hora está guardada: no pagues otra vez y escríbenos por WhatsApp.",
         502,
       );
-    }
+    final = ahora;
   }
 
-  const cobro = final.purchase_units[0]?.payments?.captures?.[0];
+  const cobro = cobroDe(final);
   if (cobro?.status === "COMPLETED") {
-    // Ya está cobrado: si Google falla aquí, el evento queda como "VERIFICAR PAGO".
-    await marcar("pagada", ` US$${props(e).usd}\nTransacción: ${cobro.id}`).catch((x) => console.error(x));
+    // Ya está cobrado: si Google falla aquí, revisarCobro lo marca más tarde.
+    await marcarPagada(e, cobro.id).catch((x) => console.error(x));
     return resumen(e, "pagado");
   }
-  if (cobro?.status === "DECLINED" || cobro?.status === "FAILED") {
-    await marcar("retenida");
+  if (fallido(cobro?.status)) {
+    await soltar();
     throw new ErrorCita("rechazado", "PayPal rechazó ese método de pago. Prueba con otro.", 402);
   }
   return resumen(e, "revision");
 }
 
-/** El cliente cerró PayPal: libera la hora si todavía no se ha cobrado. */
-export async function cancelarPago(ordenId: string) {
-  const e = await citaDeOrden(await verOrden(ordenId));
-  if (e && props(e).estado === "retenida") await calendario.borrar(e.id);
+const edad = (e: Evento) => Date.now() - Date.parse(e.created ?? "");
+/** PayPal está cobrando en este momento. */
+export const enCurso = (e: Evento) => props(e).estado === "cobrando" && edad(e) < 2 * 60_000;
+
+/** Aclara con PayPal un cobro que quedó en duda. Devuelve true si cambió la cita. */
+export async function revisarCobro(e: Evento): Promise<boolean> {
+  if (props(e).estado !== "cobrando" || enCurso(e)) return false;
+  try {
+    const cobro = cobroDe(await verOrden(props(e).orden));
+    if (cobro?.status === "COMPLETED") await marcarPagada(e, cobro.id);
+    // Sin cobro y con el plazo para pagar ya vencido, nadie puede cobrarla.
+    else if (fallido(cobro?.status) || (!cobro && edad(e) > (MINUTOS_PARA_PAGAR + 5) * 60_000)) await calendario.borrar(e.id);
+    else return false;
+    return true;
+  } catch (x) {
+    console.error(x); // Ante la duda, la cita se queda como "VERIFICAR PAGO".
+    return false;
+  }
 }
 
 export async function responder(f: () => Promise<object>) {
@@ -248,11 +293,4 @@ export async function leerCuerpo(req: Request): Promise<unknown> {
   } catch {
     throw new ErrorCita("datos", "Solicitud no válida.", 400);
   }
-}
-
-export async function leerOrden(req: Request) {
-  const { orden } = ((await leerCuerpo(req)) ?? {}) as { orden?: unknown };
-  if (typeof orden !== "string" || !/^[A-Z0-9]{8,36}$/.test(orden))
-    throw new ErrorCita("datos", "Orden no válida.", 400);
-  return orden;
 }

@@ -124,7 +124,7 @@ export default function Panel() {
                 )}
                 {agenda ? (
                   <div className="panel-columnas">
-                    <Citas agenda={agenda} />
+                    <Citas agenda={agenda} alCambiar={setAgenda} alFallar={fallar} limpiar={() => setError("")} />
                     <Dias agenda={agenda} alCambiar={setAgenda} alFallar={fallar} limpiar={() => setError("")} />
                   </div>
                 ) : conectada ? (

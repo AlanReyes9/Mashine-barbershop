@@ -16,7 +16,6 @@ type SDK = {
     style: object;
     createOrder: () => Promise<string>;
     onApprove: (d: { orderID: string }, a: Acciones) => Promise<void>;
-    onCancel: (d: { orderID?: string }) => void;
     onError: (e: unknown) => void;
   }) => Botones;
 };
@@ -259,7 +258,7 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
           <span>Total</span>
           <strong>{enLinea ? dolares : pesos}</strong>
         </p>
-        {enLinea && <p className="nota">Se cobra en dólares y lo procesa PayPal. No necesitas cuenta para pagar con tarjeta.</p>}
+        {enLinea && <p className="nota">Se cobra en dólares y lo procesa PayPal. No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {enLinea && paypal ? (
           listo ? (
@@ -306,11 +305,7 @@ function PayPal({ fuente, clientId, datos, alPagar, alFallar, limpiar }: {
     let vivo = true;
     // PayPal repite en onError lo que lanzan createOrder y onApprove; así no se pisa el mensaje.
     let avisado = false;
-    let orden: string | undefined;
-    const soltar = () => {
-      if (orden) api("/api/paypal/cancelar", { orden }).catch(() => {});
-      orden = undefined;
-    };
+    let reserva = "";
     cargarPayPal(clientId)
       .then((sdk) => {
         if (!vivo || !caja.current) return;
@@ -321,8 +316,9 @@ function PayPal({ fuente, clientId, datos, alPagar, alFallar, limpiar }: {
             avisado = false;
             actual.current.limpiar();
             try {
-              orden = (await api<{ orden: string }>("/api/paypal/orden", actual.current.datos)).orden;
-              return orden;
+              const d = await api<{ orden: string; reserva: string }>("/api/paypal/orden", actual.current.datos);
+              reserva = d.reserva;
+              return d.orden;
             } catch (e) {
               avisado = true;
               actual.current.alFallar(e);
@@ -332,7 +328,7 @@ function PayPal({ fuente, clientId, datos, alPagar, alFallar, limpiar }: {
           onApprove: async ({ orderID }, acciones) => {
             setEstado("confirmando");
             try {
-              const { cita } = await api<{ cita: Cita }>("/api/paypal/capturar", { orden: orderID });
+              const { cita } = await api<{ cita: Cita }>("/api/paypal/capturar", { orden: orderID, reserva });
               actual.current.alPagar(cita);
             } catch (e) {
               setEstado("listo");
@@ -341,11 +337,9 @@ function PayPal({ fuente, clientId, datos, alPagar, alFallar, limpiar }: {
               if ((e as ErrorAPI).codigo === "rechazado") return acciones.restart();
             }
           },
-          onCancel: soltar,
           onError: (e) => {
             console.error(e);
             setEstado("listo");
-            soltar();
             if (!avisado) actual.current.alFallar(new Error("PayPal tuvo un problema. Inténtalo otra vez."));
           },
         });

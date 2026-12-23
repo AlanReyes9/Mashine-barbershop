@@ -1,5 +1,5 @@
 import { calendario, props, rangoDe, type Evento } from "./calendario.ts";
-import { caducada, servicioDe, type Estado } from "./citas.ts";
+import { caducada, enCurso, revisarCobro, servicioDe, type Estado } from "./citas.ts";
 import { ErrorCita } from "./errores.ts";
 import { diaSemana, fechaLocal, fechasReservables, instante, sumarDias } from "./horario.ts";
 import { ajustes } from "./ajustes.ts";
@@ -46,11 +46,19 @@ export async function agenda(): Promise<Agenda> {
   const hoy = fechaLocal(Date.now());
   const hasta = ultimoDia();
   const { horario } = await ajustes();
-  const eventos = await calendario.listar(instante(hoy), instante(hasta, 1440));
+  const leer = () => calendario.listar(instante(hoy), instante(hasta, 1440));
+  let eventos = await leer();
+  // Pagos que quedaron en duda, y restos de reservas que nunca se pagaron.
+  const cambios = await Promise.all(
+    eventos.map((e) =>
+      caducada(e) ? calendario.borrar(e.id).then(() => true, (x) => (console.error(x), false)) : revisarCobro(e),
+    ),
+  );
+  if (cambios.includes(true)) eventos = await leer();
   const fechas: string[] = [];
   for (let f = hoy; f <= hasta; f = sumarDias(f, 1)) fechas.push(f);
   const citas = eventos
-    .filter((e) => e.status !== "cancelled" && props(e).estado && !caducada(e) && rangoDe(e).fin > Date.now())
+    .filter((e) => e.status !== "cancelled" && props(e).estado && props(e).estado !== "retenida" && !enCurso(e) && rangoDe(e).fin > Date.now())
     .map((e) => ({
       id: e.id,
       inicio: new Date(rangoDe(e).inicio).toISOString(),
@@ -61,6 +69,17 @@ export async function agenda(): Promise<Agenda> {
     }))
     .sort((a, b) => a.inicio.localeCompare(b.inicio));
   return { hoy, hasta, cerrados: cerradosEn(horario, eventos, fechas), citas };
+}
+
+/** Borra una cita y libera la hora. No toca otros eventos del calendario ni devuelve pagos. */
+export async function eliminarCita(cuerpo: unknown) {
+  const { id } = (cuerpo ?? {}) as { id?: unknown };
+  if (typeof id !== "string" || !id) throw new ErrorCita("datos", "Elige una cita.", 400);
+  const e = await calendario.obtener(id);
+  if (!e) return; // Ya la borraron, aquí o en Google Calendar.
+  if (!props(e).estado) throw new ErrorCita("datos", "Eso no es una cita de la web. Bórralo en Google Calendar.", 400);
+  if (enCurso(e)) throw new ErrorCita("cobrando", "PayPal está cobrando esa cita ahora mismo. Espera dos minutos.");
+  await calendario.borrar(id);
 }
 
 export async function cambiarDia(cuerpo: unknown) {
