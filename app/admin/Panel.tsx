@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Agenda, CitaPanel } from "../../lib/agenda.ts";
 import { fechaLocal, textoDia, textoHora } from "../../lib/horario.ts";
+import type { EstadoGoogle } from "../../lib/conexion.ts";
 import type { Catalogo } from "../../lib/servicios.ts";
 import { api, type ErrorAPI } from "../api.ts";
 
@@ -14,6 +15,7 @@ const dos = (n: number) => String(n).padStart(2, "0");
 
 export default function Panel() {
   const [agenda, setAgenda] = useState<Agenda | null>(null);
+  const [google, setGoogle] = useState<EstadoGoogle | null>(null);
   const [fase, setFase] = useState<"cargando" | "fuera" | "dentro">("cargando");
   const [error, setError] = useState("");
 
@@ -21,14 +23,17 @@ export default function Panel() {
     const x = e as ErrorAPI;
     if (x.codigo === "sesion") {
       setAgenda(null);
+      setGoogle(null);
       setFase("fuera");
     } else setError(x.message);
   }
   async function cargar() {
     setError("");
     try {
-      setAgenda(await api<Agenda>("/api/admin/agenda"));
+      const g = await api<EstadoGoogle>("/api/admin/google");
+      setGoogle(g);
       setFase("dentro");
+      setAgenda(g.modo === "nada" || g.caducado ? null : await api<Agenda>("/api/admin/agenda"));
     } catch (e) {
       fallar(e);
     }
@@ -44,7 +49,7 @@ export default function Panel() {
         <a href="/" className="marca">The Mashine Barbershop</a>
         <nav>
           <a href="/">Ver la web</a>
-          {agenda && (
+          {google && (
             <button
               type="button"
               className="enlace"
@@ -66,6 +71,7 @@ export default function Panel() {
             <button type="button" className="enlace" onClick={cargar}>Volver a cargar</button>
           </p>
         )}
+        {google && <Google estado={google} alFallar={fallar} />}
         {agenda ? (
           <div className="panel-columnas">
             <Dias agenda={agenda} alCambiar={setAgenda} alFallar={fallar} limpiar={() => setError("")} />
@@ -73,7 +79,7 @@ export default function Panel() {
             <Servicios catalogo={agenda.catalogo} alGuardar={(catalogo) => setAgenda((a) => a && { ...a, catalogo })} alCaducar={fallar} />
           </div>
         ) : (
-          !error && <p>Cargando tu agenda…</p>
+          !error && !google && <p>Cargando tu agenda…</p>
         )}
       </main>
     </>
@@ -111,6 +117,73 @@ function Entrar({ alEntrar }: { alEntrar: () => Promise<void> }) {
         <a href="/">Volver a la web</a>
       </form>
     </main>
+  );
+}
+
+const VUELTA: Record<string, string> = {
+  cancelado: "No diste el permiso, así que no se conectó ninguna cuenta.",
+  permiso: "Faltó marcar el permiso del calendario. Conecta otra vez y deja marcada esa casilla.",
+  api: "Google rechazó el acceso al calendario. Activa Google Calendar API en tu proyecto de Google Cloud y conecta otra vez.",
+  sesion: "La conexión tardó demasiado. Inténtalo otra vez.",
+  fallo: "Google no completó la conexión. Inténtalo otra vez.",
+};
+
+function Google({ estado, alFallar }: { estado: EstadoGoogle; alFallar: (e: unknown) => void }) {
+  const [vuelta, setVuelta] = useState("");
+  const [saliendo, setSaliendo] = useState(false);
+  useEffect(() => {
+    const v = new URLSearchParams(location.search).get("google");
+    if (!v) return;
+    setVuelta(v);
+    history.replaceState(null, "", "/admin");
+  }, []);
+  const conectada = estado.correo && !estado.caducado;
+
+  async function desconectar() {
+    if (!confirm("La web dejará de aceptar reservas hasta que conectes una cuenta. Las citas que ya están en tu calendario se quedan ahí. ¿Desconectar?")) return;
+    setSaliendo(true);
+    try {
+      await api("/api/admin/google", {});
+      location.reload();
+    } catch (e) {
+      setSaliendo(false);
+      alFallar(e);
+    }
+  }
+
+  return (
+    <section className="hoja google">
+      <div>
+        <h2>Google Calendar</h2>
+        {conectada ? (
+          <p>Las citas se guardan en el calendario de <strong>{estado.correo}</strong>.</p>
+        ) : !estado.configurado ? (
+          <>
+            <p>
+              Falta registrar la web en Google Cloud. Crea un ID de cliente de OAuth de tipo «Aplicación web» y guarda
+              GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en Vercel. Como URI de redireccionamiento autorizado pon:
+            </p>
+            <p><code>{estado.redireccion}</code></p>
+          </>
+        ) : estado.caducado ? (
+          <p>Google ya no acepta el permiso de {estado.correo} y la web no puede tomar reservas. Conecta la cuenta otra vez.</p>
+        ) : (
+          <p>Inicia sesión con la cuenta donde quieres recibir las citas y acepta el permiso del calendario.</p>
+        )}
+        {vuelta === "ok" && conectada && <p className="estado" role="status">Cuenta conectada. Las reservas ya son reales.</p>}
+        {VUELTA[vuelta] && <p className="error" role="alert">{VUELTA[vuelta]}</p>}
+      </div>
+      {estado.configurado && (
+        <div className="acciones">
+          <a className={conectada ? "boton secundario" : "boton"} href="/api/admin/google/conectar">
+            {conectada ? "Cambiar de cuenta" : "Conectar con Google"}
+          </a>
+          {estado.correo && (
+            <button type="button" className="enlace" disabled={saliendo} onClick={desconectar}>Desconectar</button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

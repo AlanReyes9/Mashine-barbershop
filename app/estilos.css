@@ -176,6 +176,8 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
 /* Panel del barbero */
 .panel { display: grid; gap: 1.25rem; max-width: 80rem; margin: 0 auto; padding: 2rem var(--margen) 4rem; }
 .panel h1, .entrar h1 { font: 800 3rem/1 var(--titulo); }
+.google > div:first-child { display: grid; gap: 0.75rem; }
+.google code { overflow-wrap: anywhere; font: inherit; font-weight: 600; }
 .panel-columnas { display: grid; gap: 1.25rem; align-items: start; }
 .panel .hoja { display: grid; gap: 1rem; align-content: start; }
 .mes { display: flex; align-items: center; justify-content: space-between; }
@@ -227,7 +229,7 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
   .servicios-panel li { grid-template-columns: minmax(0, 1fr) 6.5rem 7.5rem 7.5rem auto; }
   .servicios-panel .nombre { grid-column: auto; }
   .servicios-panel li .enlace { padding-bottom: 0.8rem; }
-  .acciones { display: flex; }
+  .acciones { display: flex; align-items: center; }
   .acciones .boton { width: auto; }
   .portada { grid-template-columns: minmax(0, 1fr) 7rem; gap: 2.5rem; }
 }

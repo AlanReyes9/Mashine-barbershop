@@ -1,5 +1,5 @@
 import Reserva from "./Reserva.tsx";
-import { esDemo, hayCalendario } from "../lib/calendario.ts";
+import { modo } from "../lib/conexion.ts";
 import { diaSemana, estadoLocal, fechaLocal, fechasReservables } from "../lib/horario.ts";
 import { NEGOCIO } from "../lib/negocio.ts";
 import { hayPayPal } from "../lib/paypal.ts";
@@ -17,9 +17,10 @@ export default async function Pagina() {
   const ahora = Date.now();
   const local = estadoLocal(ahora);
   const hoy = diaSemana(fechaLocal(ahora));
-  const demo = esDemo();
   // Si Google no responde, la página sale igual y ofrece reservar por WhatsApp.
-  const oferta = hayCalendario() ? await catalogo().catch((e) => void console.error(e)) : undefined;
+  const activo = await modo().catch((e) => (console.error(e), "nada" as const));
+  const demo = activo === "demo";
+  const oferta = activo === "nada" ? undefined : await catalogo().catch((e) => void console.error(e));
   const ejemplo = oferta?.ejemplo ?? false;
   const paypal = demo ? "demo" : hayPayPal(ejemplo) ? process.env.PAYPAL_CLIENT_ID! : null;
   const whatsapp = `https://wa.me/${NEGOCIO.whatsapp}`;

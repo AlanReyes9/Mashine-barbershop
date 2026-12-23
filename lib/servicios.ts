@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { calendario, props } from "./calendario.ts";
-import { ErrorCita, exigirCalendario } from "./citas.ts";
+import { ErrorCita } from "./errores.ts";
 import { SERVICIOS_EJEMPLO, type Servicio } from "./negocio.ts";
 
 // La lista vive en un evento de configuración del mismo calendario, con fecha
@@ -19,7 +19,6 @@ export type Catalogo = {
 const buscar = async () => (await calendario().listar(DESDE, HASTA, "tipo=servicios"))[0];
 
 export async function catalogo(): Promise<Catalogo> {
-  exigirCalendario();
   const e = await buscar();
   if (!e) return { servicios: SERVICIOS_EJEMPLO, ejemplo: true };
   const p = props(e);
@@ -50,7 +49,6 @@ export function validarServicios(cuerpo: unknown): Servicio[] {
 }
 
 export async function guardarServicios(cuerpo: unknown): Promise<Catalogo> {
-  exigirCalendario();
   const servicios = validarServicios(cuerpo);
   const evento = {
     summary: "Servicios de la web (no borrar)",
@@ -58,6 +56,7 @@ export async function guardarServicios(cuerpo: unknown): Promise<Catalogo> {
       .map((s) => `${s.nombre}: ${s.minutos} min, RD$${s.dop}, US$${s.usd.toFixed(2)}`)
       .join("\n")}`,
     transparency: "transparent",
+    reminders: { useDefault: false },
     start: { date: FECHA },
     end: { date: "2000-01-02" },
     extendedProperties: {

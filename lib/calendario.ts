@@ -1,4 +1,6 @@
-import { createSign, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { accessToken, modo } from "./conexion.ts";
+import { sinCalendario } from "./errores.ts";
 import { instante, type Rango } from "./horario.ts";
 
 // Google Calendar es la única "base de datos": lo que esté ocupado ahí no se
@@ -12,6 +14,8 @@ export type Evento = {
   description?: string;
   transparency?: string;
   colorId?: string;
+  /** Avisos en el teléfono del barbero, en minutos antes de la cita. */
+  reminders?: { useDefault: boolean; overrides?: { method: "popup" | "email"; minutes: number }[] };
   start: { dateTime?: string; date?: string };
   end: { dateTime?: string; date?: string };
   extendedProperties?: { private?: Record<string, string> };
@@ -33,52 +37,16 @@ export const rangoDe = (e: Evento): Rango => ({
   fin: e.end.dateTime ? Date.parse(e.end.dateTime) : instante(e.end.date!),
 });
 
-export const esDemo = () => process.env.DEMO === "1";
-export const hayCalendario = () =>
-  esDemo() ||
-  !!(process.env.GOOGLE_CLIENT_EMAIL && process.env.GOOGLE_PRIVATE_KEY && process.env.GOOGLE_CALENDAR_ID);
-
-let token: { valor: string; vence: number } | undefined;
-
-async function accessToken() {
-  if (token && token.vence > Date.now() + 60_000) return token.valor;
-  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const iat = Math.floor(Date.now() / 1000);
-  const cuerpo = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({
-    iss: process.env.GOOGLE_CLIENT_EMAIL,
-    scope: "https://www.googleapis.com/auth/calendar.events",
-    aud: "https://oauth2.googleapis.com/token",
-    iat,
-    exp: iat + 3600,
-  })}`;
-  // En Vercel la clave suele pegarse con \n literales.
-  const clave = process.env.GOOGLE_PRIVATE_KEY!.replace(/\\n/g, "\n").replace(/^"|"$/g, "");
-  const firma = createSign("RSA-SHA256").update(cuerpo).sign(clave, "base64url");
-  const r = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: `${cuerpo}.${firma}`,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!r.ok) throw new Error(`Google token ${r.status}: ${await r.text()}`);
-  const d = await r.json();
-  token = { valor: d.access_token, vence: Date.now() + d.expires_in * 1000 };
-  return token.valor;
-}
-
 /** Devuelve null si el evento ya no existe. */
 async function google(metodo: string, ruta: string, cuerpo?: object) {
-  const cal = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID!);
-  const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/${cal}/events${ruta}`, {
+  const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events${ruta}`, {
     method: metodo,
     headers: { Authorization: `Bearer ${await accessToken()}`, "Content-Type": "application/json" },
     body: cuerpo && JSON.stringify(cuerpo),
     cache: "no-store",
     signal: AbortSignal.timeout(10_000),
   });
-  // Solo en rutas de un evento: un 404 al listar o crear es un calendario mal configurado.
+  // Solo en rutas de un evento: un 404 al listar o crear es un fallo de verdad.
   if (ruta.startsWith("/") && (r.status === 404 || r.status === 410)) return null;
   if (!r.ok) throw new Error(`Google Calendar ${metodo} ${r.status}: ${await r.text()}`);
   return r.status === 204 ? {} : r.json();
@@ -142,4 +110,18 @@ const deDemo: Calendario = {
   },
 };
 
-export const calendario = () => (esDemo() ? deDemo : deGoogle);
+/** El de la cuenta de Google conectada o, sin ella, el de demostración. */
+async function activo() {
+  const m = await modo();
+  if (m === "nada") throw sinCalendario();
+  return m === "demo" ? deDemo : deGoogle;
+}
+
+const elActivo: Calendario = {
+  listar: async (...a) => (await activo()).listar(...a),
+  obtener: async (...a) => (await activo()).obtener(...a),
+  crear: async (...a) => (await activo()).crear(...a),
+  cambiar: async (...a) => (await activo()).cambiar(...a),
+  borrar: async (...a) => (await activo()).borrar(...a),
+};
+export const calendario = () => elActivo;

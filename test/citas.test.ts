@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { beforeEach, test } from "node:test";
+import { before, beforeEach, test } from "node:test";
 
-const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 Object.assign(process.env, {
-  GOOGLE_CLIENT_EMAIL: "x@y.iam.gserviceaccount.com",
-  GOOGLE_PRIVATE_KEY: (privateKey.export({ type: "pkcs8", format: "pem" }) as string).replace(/\n/g, "\\n"),
-  GOOGLE_CALENDAR_ID: "cal@group.calendar.google.com",
+  GOOGLE_CLIENT_ID: "cliente",
+  GOOGLE_CLIENT_SECRET: "secreto",
   PAYPAL_CLIENT_ID: "id",
   PAYPAL_CLIENT_SECRET: "secreto",
 });
 
 delete process.env.DEMO;
+delete process.env.BLOB_READ_WRITE_TOKEN;
+const { conectar } = await import("../lib/conexion.ts");
 const { cancelarPago, citaDirecta, confirmarPago, disponibilidad, iniciarPago } = await import("../lib/citas.ts");
 const { diaSemana, fechasReservables, horasLibres, instante, estadoLocal } = await import("../lib/horario.ts");
 
@@ -31,7 +30,12 @@ const cobrar = (estado = "COMPLETED") => (o: any) => {
 globalThis.fetch = (async (url: string, init: any = {}) => {
   const u = new URL(url);
   const m = init.method ?? "GET";
-  if (u.pathname.endsWith("/token")) return Response.json({ access_token: "t", expires_in: 3600 });
+  if (u.searchParams.get("maxResults") === "1") return Response.json({ items: [] });
+  if (u.pathname.endsWith("/token")) return Response.json({
+    access_token: "t", expires_in: 3600, refresh_token: "r",
+    scope: "openid https://www.googleapis.com/auth/calendar.events",
+    id_token: `x.${Buffer.from('{"email":"barbero@example.com"}').toString("base64url")}.x`,
+  });
   const cuerpo = init.body && JSON.parse(init.body);
   if (u.host === "www.googleapis.com") {
     const id = u.pathname.split("/events")[1].slice(1);
@@ -64,6 +68,8 @@ globalThis.fetch = (async (url: string, init: any = {}) => {
   }
   return accion ? captura(ordenes.get(id)) : Response.json(ordenes.get(id));
 }) as typeof fetch;
+
+before(() => conectar("codigo", "https://x/volver"));
 
 beforeEach(() => {
   eventos = new Map();
@@ -102,6 +108,7 @@ test("no ofrece horas pasadas ni fechas fuera de rango", () => {
 test("reservar en el local crea el evento y ocupa la hora", async () => {
   const d = await datos();
   assert.equal((await citaDirecta(d)).pago, "local");
+  assert.deepEqual(unico().reminders.overrides.map((a: any) => a.minutes), [60, 10]);
   assert.match(unico().summary, /Corte: Ana \(Paga en el local\)/);
   assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));
   // Un servicio de 60 min tampoco puede empezar media hora antes.

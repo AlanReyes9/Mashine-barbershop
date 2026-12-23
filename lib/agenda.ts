@@ -1,5 +1,6 @@
 import { calendario, props, rangoDe, type Evento } from "./calendario.ts";
-import { caducada, ErrorCita, exigirCalendario, servicioDe, type Estado } from "./citas.ts";
+import { caducada, servicioDe, type Estado } from "./citas.ts";
+import { ErrorCita } from "./errores.ts";
 import { diaSemana, fechaLocal, fechasReservables, instante, sumarDias } from "./horario.ts";
 import { catalogo, type Catalogo } from "./servicios.ts";
 import { HORARIO, MESES_PANEL } from "./negocio.ts";
@@ -30,14 +31,12 @@ function cerradosEn(eventos: Evento[], fechas: string[]) {
 
 /** Días cerrados entre los que el cliente puede reservar. */
 export async function diasCerrados(): Promise<string[]> {
-  exigirCalendario();
   const fechas = fechasReservables();
   const eventos = await calendario().listar(instante(fechas[0]), instante(fechas.at(-1)!, 1440));
   return Object.keys(cerradosEn(eventos, fechas));
 }
 
 export async function agenda(): Promise<Agenda> {
-  exigirCalendario();
   const hoy = fechaLocal(Date.now());
   const hasta = ultimoDia();
   const [eventos, servicios] = await Promise.all([
@@ -61,7 +60,6 @@ export async function agenda(): Promise<Agenda> {
 }
 
 export async function cambiarDia(cuerpo: unknown) {
-  exigirCalendario();
   const { fecha, cerrado } = (cuerpo ?? {}) as { fecha?: unknown; cerrado?: unknown };
   if (
     typeof fecha !== "string" ||
@@ -85,6 +83,7 @@ export async function cambiarDia(cuerpo: unknown) {
       description: "Puesto desde el panel de la web. Ese día no se puede reservar.",
       colorId: "8",
       transparency: "opaque",
+      reminders: { useDefault: false },
       start: { date: fecha },
       end: { date: sumarDias(fecha, 1) },
       extendedProperties: { private: { tipo: LIBRE } },

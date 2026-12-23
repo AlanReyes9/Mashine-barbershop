@@ -43,6 +43,8 @@ export const INTERVALO = 30;
 export const ANTELACION = 30;
 /** Días hacia adelante que se pueden reservar, contando hoy. */
 export const DIAS_VISIBLES = 14;
+/** Avisos del teléfono, en minutos antes de cada cita (máximo 5). */
+export const AVISOS = [60, 10];
 /** Meses que se pueden organizar desde el panel. */
 export const MESES_PANEL = 6;
 /** Minutos que se guarda la hora mientras el cliente paga por PayPal. */

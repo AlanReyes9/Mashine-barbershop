@@ -28,14 +28,21 @@ Guarda `ADMIN_PASSWORD` en Vercel. Cuando Google Calendar esté conectado, entra
 
 ### 2. Google Calendar
 
-1. En [Google Cloud](https://console.cloud.google.com) crea un proyecto y activa **Google Calendar API**.
-2. Crea una **cuenta de servicio** y descarga una clave JSON.
-3. En Google Calendar crea un calendario para las citas y compártelo con el `client_email` del JSON, con permiso para **hacer cambios en los eventos**.
-4. Guarda en Vercel (Settings, Environment Variables):
-   - `GOOGLE_CLIENT_EMAIL`: el `client_email` del JSON
-   - `GOOGLE_PRIVATE_KEY`: el `private_key` del JSON
-   - `GOOGLE_CALENDAR_ID`: está en la configuración del calendario, en "Integrar el calendario"
-5. **Para recibir los avisos:** en la configuración de ese calendario añade una notificación de eventos (por ejemplo, 30 minutos antes) y activa el correo para eventos nuevos, modificados y cancelados. Google guarda estos avisos por usuario, así que la web no puede activarlos por ti.
+La web usa la API de Google Calendar con inicio de sesión (OAuth). Primero hay que registrarla una vez:
+
+1. En [Google Cloud](https://console.cloud.google.com) crea o abre un proyecto y activa **Google Calendar API**.
+2. En **Google Auth Platform** configura la pantalla de consentimiento: tipo **Externo**, nombre de la app y tu correo.
+3. En **Público (Audience)** pulsa **Publicar app**. Si se queda en "Prueba", Google anula el permiso a los 7 días y la web deja de tomar reservas.
+4. En **Clientes** crea un ID de cliente de OAuth de tipo **Aplicación web**. En "URI de redireccionamiento autorizados" pon exactamente:
+   `https://mashine-barbershop.vercel.app/api/admin/google/volver`
+   (el panel muestra la dirección correcta si cambias de dominio)
+5. Guarda en Vercel `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, y vuelve a desplegar.
+
+Después, en `/admin`, pulsa **Conectar con Google**, inicia sesión y deja marcada la casilla del calendario. Google avisará de que no ha verificado la app: es normal en una app propia; entra en "Configuración avanzada" para continuar.
+
+Desde ese momento las reservas son reales y van al calendario principal de esa cuenta, con aviso en el teléfono 60 y 10 minutos antes (`AVISOS` en `lib/negocio.ts`). Los eventos personales de ese calendario marcados como "Ocupado" también bloquean horas.
+
+El permiso se guarda cifrado en un almacén privado de Vercel Blob (`BLOB_READ_WRITE_TOKEN`, lo crea Vercel). Si cambias `GOOGLE_CLIENT_SECRET` hay que conectar otra vez.
 
 ### 3. PayPal
 
@@ -45,9 +52,9 @@ Guarda `ADMIN_PASSWORD` en Vercel. Cuando Google Calendar esté conectado, entra
 
 Para cobrar con tarjeta a clientes sin cuenta de PayPal, activa en tu cuenta los pagos como invitado ("cuenta PayPal opcional"). PayPal decide si muestra la tarjeta según el país y la cuenta; si no la ofrece, la web lo dice y deja elegir otra forma de pago.
 
-### 4. Salir del modo de prueba
+### 4. Modo de prueba
 
-Borra la variable `DEMO` en Vercel y vuelve a desplegar.
+Con `DEMO=1` y sin cuenta de Google conectada, las citas y los pagos son simulados. Al conectar la cuenta, la web pasa sola a funcionar de verdad. Si luego la desconectas no vuelve al modo de prueba: ofrece reservar por WhatsApp.
 
 ## Desarrollo
 
