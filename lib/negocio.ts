@@ -65,7 +65,10 @@ export const MAX_FOTOS = 8;
 
 /** Comisión de PayPal que se suma al pagar en línea, sobre el precio ya en dólares. */
 export const COMISION = { porciento: 5.4, fija: 0.3 };
-export const textoComision = `${COMISION.porciento.toFixed(2)}% + US$${COMISION.fija.toFixed(2)}`;
+export const LINEA_COMISION = `Comisión de PayPal ${COMISION.porciento.toFixed(2)}%`;
+export const LINEA_FIJA = `Cargo fijo USD $${COMISION.fija.toFixed(2)}`;
+/** Lo que se cobra en línea, en dólares. */
+export type Desglose = { precio: string; comision: string; fija: string; total: string };
 
 /** Número con código de país, para enlaces de WhatsApp. */
 export function numeroCompleto(telefono: string) {

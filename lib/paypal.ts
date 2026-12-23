@@ -1,4 +1,5 @@
 import { ajustes } from "./ajustes.ts";
+import { LINEA_COMISION, LINEA_FIJA, type Desglose } from "./negocio.ts";
 
 const API = "https://api-m.paypal.com";
 
@@ -78,11 +79,19 @@ async function paypal(metodo: string, ruta: string, cuerpo?: object): Promise<Or
   return JSON.parse(texto);
 }
 
-export const crearOrden = (descripcion: string, usd: string) =>
+const usd = (value: string) => ({ currency_code: "USD", value });
+export const crearOrden = (servicio: string, descripcion: string, d: Desglose) =>
   paypal("POST", "", {
     intent: "CAPTURE",
     purchase_units: [
-      { description: descripcion, amount: { currency_code: "USD", value: usd } },
+      {
+        description: descripcion,
+        amount: { ...usd(d.total), breakdown: { item_total: usd(d.total) } },
+        // Así salen por separado en la ventana y en el recibo de PayPal.
+        items: [[servicio, d.precio], [LINEA_COMISION, d.comision], [LINEA_FIJA, d.fija]].map(([name, valor]) => ({
+          name, quantity: "1", unit_amount: usd(valor),
+        })),
+      },
     ],
     // No se fija payment_source: la misma orden sirve para PayPal y para tarjeta.
     application_context: { shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW" },

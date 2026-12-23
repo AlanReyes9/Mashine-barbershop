@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Cita } from "../lib/citas.ts";
 import { textoDia, textoHora } from "../lib/horario.ts";
-import { numeroCompleto, textoComision, type Servicio } from "../lib/negocio.ts";
+import { COMISION, LINEA_COMISION, LINEA_FIJA, numeroCompleto, type Servicio } from "../lib/negocio.ts";
 import { api, type ErrorAPI } from "./api.ts";
 
 type Props = { fechas: string[]; paypal: string | null; servicios: Servicio[]; abierta: boolean; telefono: string };
@@ -59,6 +59,7 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
   const [enviando, setEnviando] = useState(false);
   const [cita, setCita] = useState<Cita | null>(null);
   const [vuelta, setVuelta] = useState(0);
+  const [cambio, setCambio] = useState(0);
   const titulo = useRef<HTMLHeadingElement>(null);
 
   const servicio = servicios.find((s) => s.id === servicioId)!;
@@ -93,6 +94,11 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
       vigente = false;
     };
   }, [servicioId, fecha, vuelta, disponible, cerrados]);
+
+  // Solo para enseñar el cargo fijo en pesos; lo que se cobra lo calcula el servidor.
+  useEffect(() => {
+    if (paypal) api<{ pesos: number }>("/api/cambio").then((d) => setCambio(d.pesos), () => {});
+  }, [paypal]);
 
   useEffect(() => {
     if (!cita) return;
@@ -145,7 +151,9 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
       </div>
     );
 
-  const pesos = `RD$${servicio.dop.toLocaleString("en-US")}`;
+  const rd = (n: number) => `RD$${n.toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+  const comision = (servicio.dop * COMISION.porciento) / 100;
+  const fija = COMISION.fija * cambio;
 
   return (
     <form className="reserva" onSubmit={enviar}>
@@ -253,11 +261,20 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
           </fieldset>
         )}
 
-        <p className="total">
-          <span>Total</span>
-          <strong>{pesos}</strong>
-        </p>
-        {enLinea && <p className="nota">PayPal cobra el equivalente en dólares al cambio del día, más su comisión ({textoComision}). No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
+        <div className="cuenta">
+          {enLinea && (
+            <dl>
+              <div><dt>{servicio.nombre}</dt><dd>{rd(servicio.dop)}</dd></div>
+              <div><dt>{LINEA_COMISION}</dt><dd>{rd(comision)}</dd></div>
+              <div><dt>{LINEA_FIJA}</dt><dd>{cambio > 0 && rd(fija)}</dd></div>
+            </dl>
+          )}
+          <p className="total">
+            <span>Total</span>
+            <strong>{rd(enLinea ? Math.round(servicio.dop + comision + fija) : servicio.dop)}</strong>
+          </p>
+        </div>
+        {enLinea && <p className="nota">PayPal cobra el equivalente en dólares al cambio del día. No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {enLinea && paypal ? (
           listo ? (
@@ -389,6 +406,14 @@ function Confirmada({ cita, telefono, titulo, otra }: { cita: Cita; telefono: st
           <dt>Pago</dt>
           <dd>{{ pagado: "Pagado en línea", local: "Se paga en el local", revision: "PayPal lo está revisando" }[cita.pago]}</dd>
         </div>
+        {cita.desglose && (
+          <>
+            <div className="linea"><dt>{cita.servicio}</dt><dd>US${cita.desglose.precio}</dd></div>
+            <div><dt>{LINEA_COMISION}</dt><dd>US${cita.desglose.comision}</dd></div>
+            <div><dt>{LINEA_FIJA}</dt><dd>US${cita.desglose.fija}</dd></div>
+            <div className="linea"><dt>Total</dt><dd>US${cita.desglose.total}</dd></div>
+          </>
+        )}
       </dl>
       <p>Si necesitas cambiarla o cancelarla, avísanos por WhatsApp.</p>
       <a className="boton" href={`https://wa.me/${numeroCompleto(telefono)}?text=${encodeURIComponent(mensaje)}`}>Escribir por WhatsApp</a>

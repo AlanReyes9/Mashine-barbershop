@@ -122,8 +122,13 @@ test("tasa de cambio: sin un dato fiable no se cobra; si falla después, vale la
   falso.cambio = null;
   assert.equal(await pesosPorDolar(), 60.94);
   falso.cambio = bueno;
-  assert.equal(enDolares(6094, 60.94), "105.70");
-  assert.equal(enDolares(600, 60.94490644), "10.69");
+  assert.equal(enDolares(6094, 60.94).total, "105.70");
+  for (let dop = 100; dop < 3000; dop += 7) {
+    const d = enDolares(dop, 60.94490644);
+    const suma = [d.precio, d.comision, d.fija].reduce((t, v) => t + Math.round(Number(v) * 100), 0);
+    assert.equal(suma, Math.round(Number(d.total) * 100)); // PayPal rechaza una suma que no cuadre.
+  }
+  assert.deepEqual(enDolares(600, 60.94490644), { precio: "9.85", comision: "0.54", fija: "0.30", total: "10.69" });
 });
 
 test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PAGADO", async () => {
@@ -131,10 +136,15 @@ test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PA
   const p = await iniciarPago(d);
   assert.equal(eventos.size, 0);
   assert.ok((await disponibilidad("corte", fecha)).includes(d.inicio));
-  assert.deepEqual(ordenes.get(p.orden).purchase_units[0].amount, { currency_code: "USD", value: "8.96" });
+  const [u] = ordenes.get(p.orden).purchase_units;
+  assert.equal(u.amount.value, "8.96");
+  assert.equal(u.amount.breakdown.item_total.value, "8.96");
+  assert.deepEqual(u.items.map((i: any) => [i.name, i.unit_amount.value]), [
+    ["Corte", "8.21"], ["Comisión de PayPal 5.40%", "0.45"], ["Cargo fijo USD $0.30", "0.30"],
+  ]);
   assert.equal((await confirmarPago(p)).pago, "pagado");
   assert.match(unico().summary, /PAGADO/);
-  assert.match(unico().description, /Precio: RD\$500\nPago: PAGADO US\$8\.96/);
+  assert.match(unico().description, /Precio: RD\$500\nPago: PAGADO US\$8\.96\nServicio: US\$8\.21\nComisión de PayPal 5\.40%: US\$0\.45\nCargo fijo USD \$0\.30\n/);
   assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));
   falso.captura = () => assert.fail("no debe cobrar dos veces");
   assert.equal((await confirmarPago(p)).pago, "pagado");
@@ -158,7 +168,7 @@ test("PayPal: no cobra fuera de plazo ni con datos o importe cambiados", async (
   await assert.rejects(confirmarPago({ orden: p.orden }), codigo("datos"));
   const [texto, sello] = p.reserva.split(".");
   const r = JSON.parse(Buffer.from(texto, "base64url").toString());
-  const falsa = Buffer.from(JSON.stringify({ ...r, usd: "0.01" })).toString("base64url");
+  const falsa = Buffer.from(JSON.stringify({ ...r, desglose: { ...r.desglose, total: "0.01" } })).toString("base64url");
   await assert.rejects(confirmarPago({ ...p, reserva: `${falsa}.${sello}` }), codigo("datos"));
   ordenes.get(p.orden).purchase_units[0].amount.value = "0.01";
   await assert.rejects(confirmarPago(p), codigo("importe"));

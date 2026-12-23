@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Agenda } from "../../lib/agenda.ts";
 import { fechaLocal, horasDe, instante, sumarDias, textoDia, turnoDe } from "../../lib/horario.ts";
-import { MAX_FOTOS, MAX_SERVICIOS, MESES_PANEL, textoComision, urlFoto, type Horario, type Servicio, type Turno } from "../../lib/negocio.ts";
+import { MAX_FOTOS, MAX_SERVICIOS, LINEA_COMISION, LINEA_FIJA, MESES_PANEL, urlFoto, type Horario, type Servicio, type Turno } from "../../lib/negocio.ts";
 import type { AjustesPanel } from "../../lib/panel.ts";
 import { api, type ErrorAPI } from "../api.ts";
 
@@ -83,7 +83,7 @@ export function Servicios(p: Props) {
     >
       <p>
         Escribe los precios en pesos. PayPal no los acepta, así que al pagar en línea se convierten a dólares al cambio del
-        día{cambio ? ` (hoy, RD$${cambio.toFixed(2)} por dólar)` : ""} y se suma la comisión de PayPal ({textoComision}). Las citas ya reservadas conservan su precio.
+        día{cambio ? ` (hoy, RD$${cambio.toFixed(2)} por dólar)` : ""} y se suman aparte «{LINEA_COMISION}» y «{LINEA_FIJA}». Las citas ya reservadas conservan su precio.
       </p>
       {filas.length === 0 && <p>Todavía no hay servicios. Añade el primero para que tus clientes puedan reservar.</p>}
       <ul>
