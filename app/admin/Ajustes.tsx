@@ -51,14 +51,18 @@ function Guardar({ g, texto = "Guardar" }: { g: { guardando: boolean }; texto?: 
 }
 
 /* Servicios */
-type Fila = { clave: string; id?: string; nombre: string; minutos: string; dop: string; usd: string };
+type Fila = { clave: string; id?: string; nombre: string; minutos: string; dop: string };
 const aFilas = (l: Servicio[]): Fila[] =>
-  l.map((s) => ({ clave: s.id, id: s.id, nombre: s.nombre, minutos: `${s.minutos}`, dop: `${s.dop}`, usd: `${s.usd}` }));
-const nueva = (): Fila => ({ clave: `nuevo-${Math.random()}`, nombre: "", minutos: "30", dop: "", usd: "" });
+  l.map((s) => ({ clave: s.id, id: s.id, nombre: s.nombre, minutos: `${s.minutos}`, dop: `${s.dop}` }));
+const nueva = (): Fila => ({ clave: `nuevo-${Math.random()}`, nombre: "", minutos: "30", dop: "" });
 
 export function Servicios(p: Props) {
   const g = useGuardar(p);
   const [filas, setFilas] = useState(() => aFilas(p.ajustes.servicios));
+  const [cambio, setCambio] = useState(0);
+  useEffect(() => {
+    api<{ pesos: number }>("/api/cambio").then((d) => setCambio(d.pesos), () => {});
+  }, []);
   const editar = (f: Fila[]) => {
     setFilas(f);
     g.limpiar();
@@ -70,19 +74,19 @@ export function Servicios(p: Props) {
         ev.preventDefault();
         const a = await g.guardar(
           "servicios",
-          filas.map((f) => ({ id: f.id, nombre: f.nombre, minutos: Number(f.minutos), dop: Number(f.dop), usd: Number(f.usd) })),
+          filas.map((f) => ({ id: f.id, nombre: f.nombre, minutos: Number(f.minutos), dop: Number(f.dop) })),
         );
         if (a) setFilas(aFilas(a.servicios));
       }}
     >
       <p>
-        El cliente paga en pesos en el local y en dólares si paga en línea, porque PayPal no acepta pesos dominicanos.
-        Las citas ya reservadas conservan su precio.
+        Escribe los precios en pesos. PayPal no los acepta, así que al pagar en línea se convierten a dólares al cambio del
+        día{cambio ? ` (hoy, RD$${cambio.toFixed(2)} por dólar)` : ""}. Las citas ya reservadas conservan su precio.
       </p>
       {filas.length === 0 && <p>Todavía no hay servicios. Añade el primero para que tus clientes puedan reservar.</p>}
       <ul>
         {filas.map((f, i) => {
-          const campo = (k: "nombre" | "minutos" | "dop" | "usd", etiqueta: string, extra: object) => (
+          const campo = (k: "nombre" | "minutos" | "dop", etiqueta: string, extra: object) => (
             <label className={k}>
               {etiqueta}
               <input required value={f[k]} onChange={(e) => editar(filas.map((x) => (x === f ? { ...x, [k]: e.target.value } : x)))} {...extra} />
@@ -93,7 +97,6 @@ export function Servicios(p: Props) {
               {campo("nombre", "Servicio", { minLength: 2, maxLength: 40 })}
               {campo("minutos", "Minutos", { type: "number", inputMode: "numeric", min: 5, max: 240, step: 5 })}
               {campo("dop", "Precio RD$", { type: "number", inputMode: "numeric", min: 1, max: 100000, step: 1 })}
-              {campo("usd", "Precio US$", { type: "number", inputMode: "decimal", min: 1, max: 2000, step: 0.01 })}
               <button type="button" className="enlace" onClick={() => editar(filas.filter((x) => x !== f))} aria-label={`Quitar ${f.nombre || `servicio ${i + 1}`}`}>
                 Quitar
               </button>

@@ -299,7 +299,7 @@ h3 { font: 700 1.4rem/1.2 var(--titulo); }
 .grupo strong { align-self: start; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .grupo li div { overflow-wrap: anywhere; font-weight: 500; }
 .grupo li span { display: block; font-weight: 400; color: var(--gris); }
-.servicios-panel li { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem 0.6rem; align-items: end; padding: 1rem 0; border-top: 1px solid var(--linea); }
+.servicios-panel li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem 0.6rem; align-items: end; padding: 1rem 0; border-top: 1px solid var(--linea); }
 .servicios-panel .nombre { grid-column: 1 / -1; }
 .panel label { font-weight: 500; }
 .panel :is(input, select, textarea) { font-weight: 400; }
@@ -339,7 +339,7 @@ label.boton:has(:focus-visible) { outline: 3px solid var(--azul); outline-offset
   .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
   .panel { padding: 2rem var(--margen) 4rem; }
   .panel h1 { margin: 0 0 1.25rem; }
-  .servicios-panel li { grid-template-columns: minmax(0, 1fr) 6rem 7.5rem 7rem auto; }
+  .servicios-panel li { grid-template-columns: minmax(0, 1fr) 6rem 7.5rem auto; }
   .servicios-panel .nombre { grid-column: auto; }
   .semana li { grid-template-columns: 11rem minmax(0, 1fr); align-items: center; min-height: 5.4rem; }
   .semana li > div { max-width: 22rem; }

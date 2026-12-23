@@ -4,6 +4,7 @@ import { cobrar, codigo, configurar, falso } from "./falso.ts";
 
 const { citaDirecta, confirmarPago, disponibilidad, iniciarPago } = await import("../lib/citas.ts");
 const { agenda, eliminarCita } = await import("../lib/agenda.ts");
+const { enDolares, pesosPorDolar } = await import("../lib/cambio.ts");
 const { diaSemana, estadoLocal, fechasReservables, horasLibres, instante, resumenHorario } = await import("../lib/horario.ts");
 const { INICIAL } = await import("../lib/negocio.ts");
 
@@ -95,14 +96,31 @@ test("rechaza datos inválidos y demasiadas citas por teléfono", async () => {
 
 const hace = (min: number) => (unico().created = new Date(Date.now() - min * 60_000).toISOString());
 
+test("tasa de cambio: sin un dato fiable no se cobra; si falla después, vale la última", async (t) => {
+  const bueno = falso.cambio;
+  t.mock.method(console, "error", () => {});
+  for (const malo of [null, { ...bueno, date: "2020-01-01" }, { ...bueno, usd: { dop: 0.016 } }, {}]) {
+    falso.cambio = malo;
+    await assert.rejects(iniciarPago(await datos()), codigo("sin-tasa"));
+  }
+  assert.equal(ordenes.size, 0);
+  falso.cambio = bueno;
+  assert.equal(await pesosPorDolar(), 60.94);
+  falso.cambio = null;
+  assert.equal(await pesosPorDolar(), 60.94);
+  falso.cambio = bueno;
+  assert.equal(enDolares(6094, 60.94), "100.00");
+});
+
 test("PayPal: no agenda nada hasta cobrar, usa el precio del servidor y marca PAGADO", async () => {
   const d = await datos({ usd: 0.01 });
   const p = await iniciarPago(d);
   assert.equal(eventos.size, 0);
   assert.ok((await disponibilidad("corte", fecha)).includes(d.inicio));
-  assert.deepEqual(ordenes.get(p.orden).purchase_units[0].amount, { currency_code: "USD", value: "9.00" });
+  assert.deepEqual(ordenes.get(p.orden).purchase_units[0].amount, { currency_code: "USD", value: "8.21" });
   assert.equal((await confirmarPago(p)).pago, "pagado");
   assert.match(unico().summary, /PAGADO/);
+  assert.match(unico().description, /Precio: RD\$500\nPago: PAGADO US\$8\.21/);
   assert.ok(!(await disponibilidad("corte", fecha)).includes(d.inicio));
   falso.captura = () => assert.fail("no debe cobrar dos veces");
   assert.equal((await confirmarPago(p)).pago, "pagado");

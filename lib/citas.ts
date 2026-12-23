@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { calendario, props, rangoDe, type Evento } from "./calendario.ts";
 import { ajustes, secreto, type Ajustes } from "./ajustes.ts";
+import { enDolares, pesosPorDolar } from "./cambio.ts";
 import { conectado } from "./conexion.ts";
 import { ErrorCita } from "./errores.ts";
 import { fechaLocal, fechasReservables, horasLibres, instante, seCruzan, textoDia, textoHora } from "./horario.ts";
@@ -66,7 +67,7 @@ function presentar(d: { servicio: Servicio; nombre: string; telefono: string }, 
     summary: `${d.servicio.nombre}: ${d.nombre} (${TITULO[estado]})`,
     description:
       `Cliente: ${d.nombre}\nWhatsApp: https://wa.me/${d.telefono}\nServicio: ${d.servicio.nombre}\n` +
-      `Precio: RD$${d.servicio.dop} / US$${d.servicio.usd}\nPago: ${TITULO[estado]}${extra}`,
+      `Precio: RD$${d.servicio.dop}\nPago: ${TITULO[estado]}${extra}`,
     colorId: COLOR[estado],
   };
 }
@@ -165,13 +166,13 @@ function abrir(cuerpo: unknown): Reserva {
   throw new ErrorCita("datos", "No se hizo ningún cobro. Recarga la página y reserva otra vez.", 400);
 }
 
-/** Crea la orden de PayPal con el precio del servidor. La cita se crea al cobrar. */
+/** Crea la orden de PayPal con el precio del servidor, en dólares al cambio del día. La cita se crea al cobrar. */
 export async function iniciarPago(cuerpo: unknown): Promise<{ orden: string; reserva: string }> {
   const a = await ajustes();
   if (!pagoEnLinea(a)) throw new ErrorCita("sin-paypal", "El pago en línea no está disponible.", 503);
   const datos = validar(cuerpo, a.servicios);
   await comprobar(a, datos);
-  const usd = datos.servicio.usd.toFixed(2);
+  const usd = enDolares(datos.servicio.dop, await pesosPorDolar());
   const { id } = await crearOrden(`${datos.servicio.nombre}, ${textoDia(datos.inicio)} ${textoHora(datos.inicio)}`, usd);
   return { orden: id, reserva: sellar({ orden: id, usd, vence: Date.now() + MINUTOS_PARA_PAGAR * 60_000, datos }) };
 }

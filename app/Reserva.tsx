@@ -146,7 +146,6 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
     );
 
   const pesos = `RD$${servicio.dop.toLocaleString("en-US")}`;
-  const dolares = `US$${servicio.usd.toFixed(2)}`;
 
   return (
     <form className="reserva" onSubmit={enviar}>
@@ -256,9 +255,9 @@ export default function Reserva({ fechas, paypal, servicios, abierta: disponible
 
         <p className="total">
           <span>Total</span>
-          <strong>{enLinea ? dolares : pesos}</strong>
+          <strong>{pesos}</strong>
         </p>
-        {enLinea && <p className="nota">Se cobra en dólares y lo procesa PayPal. No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
+        {enLinea && <p className="nota">PayPal cobra el equivalente en dólares al cambio del día. No necesitas cuenta para pagar con tarjeta. Tu cita queda reservada cuando se completa el pago.</p>}
         {error && <p className="error" role="alert">{error}</p>}
         {enLinea && paypal ? (
           listo ? (

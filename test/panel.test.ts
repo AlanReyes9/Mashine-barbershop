@@ -91,16 +91,16 @@ test("los servicios cambian en la web y las citas conservan los suyos", async ()
   await configurar();
   await citaDirecta(await cita());
   const nuevos = [
-    { id: "corte", nombre: " Corte  clásico ", minutos: 45, dop: 600, usd: 10.5 },
-    { nombre: "Cejas", minutos: 15, dop: 200, usd: 4 },
+    { id: "corte", nombre: " Corte  clásico ", minutos: 45, dop: 600 },
+    { nombre: "Cejas", minutos: 15, dop: 200 },
   ];
   await guardar("servicios", nuevos);
   const { servicios } = await ajustes();
-  assert.deepEqual(servicios.map((s) => [s.nombre, s.minutos, s.usd]), [["Corte clásico", 45, 10.5], ["Cejas", 15, 4]]);
+  assert.deepEqual(servicios.map((s) => [s.nombre, s.minutos, s.dop]), [["Corte clásico", 45, 600], ["Cejas", 15, 200]]);
   assert.match([...falso.eventos.values()][0].summary, /^Corte: Ana/);
   await assert.rejects(disponibilidad("corte-barba", fecha), codigo("servicio"));
   assert.ok((await disponibilidad(servicios[1].id, fecha)).length > 0);
-  for (const malo of [{ ...nuevos[0], nombre: "" }, { ...nuevos[0], minutos: 0 }, { ...nuevos[0], dop: "5" }, { ...nuevos[0], usd: 0 }, null])
+  for (const malo of [{ ...nuevos[0], nombre: "" }, { ...nuevos[0], minutos: 0 }, { ...nuevos[0], dop: "5" }, { ...nuevos[0], dop: 0 }, null])
     await assert.rejects(guardar("servicios", [malo]), codigo("datos"));
 });
 

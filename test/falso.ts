@@ -11,6 +11,8 @@ export const falso = {
   eventos: new Map<string, any>(),
   ordenes: new Map<string, any>(),
   captura: cobrar(),
+  /** Lo que responde la fuente de la tasa de cambio. */
+  cambio: { date: new Date().toISOString().slice(0, 10), usd: { dop: 60.94 } } as any,
   alCrear: undefined as (() => void) | undefined,
   correo: "barbero@example.com",
   scope: PERMISO,
@@ -35,6 +37,8 @@ export const codigo = (c: string) => (e: any) => (assert.equal(e.codigo, c), tru
 globalThis.fetch = (async (url: string, init: any = {}) => {
   const u = new URL(url);
   const m = init.method ?? "GET";
+  if (u.pathname.endsWith("/currencies/usd.min.json"))
+    return falso.cambio ? Response.json(falso.cambio) : new Response("", { status: 500 });
   if (u.host === "oauth2.googleapis.com") {
     if (u.pathname === "/revoke") return falso.revocados.push(init.body.get("token")), new Response("");
     const error = falso.errorGoogle || (init.body.get("code") === "comprobacion" ? "invalid_grant" : "");
@@ -84,8 +88,8 @@ globalThis.fetch = (async (url: string, init: any = {}) => {
 }) as typeof fetch;
 
 export const SERVICIOS = [
-  { id: "corte", nombre: "Corte", minutos: 30, dop: 500, usd: 9 },
-  { id: "corte-barba", nombre: "Corte y barba", minutos: 60, dop: 800, usd: 14 },
+  { id: "corte", nombre: "Corte", minutos: 30, dop: 500 },
+  { id: "corte-barba", nombre: "Corte y barba", minutos: 60, dop: 800 },
 ];
 export const CLIENTE = { clientId: "123-abc.apps.googleusercontent.com", clientSecret: "GOCSPX-secreto-google" };
 export const CLAVES_PAYPAL = { clientId: "AbCdEf_paypal-id", clientSecret: "secreto-de-paypal", activo: true };

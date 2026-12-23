@@ -4,10 +4,8 @@ export type Servicio = {
   id: string;
   nombre: string;
   minutos: number;
-  /** Precio en pesos, el que se paga en el local. */
+  /** Precio en pesos. Para PayPal se convierte a dólares al pagar (lib/cambio.ts). */
   dop: number;
-  /** Precio en dólares: PayPal no procesa pesos dominicanos. */
-  usd: number;
 };
 /** Apertura y cierre en minutos desde medianoche. null: ese día no se abre. */
 export type Horario = ([abre: number, cierra: number] | null)[];

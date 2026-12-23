@@ -71,16 +71,15 @@ export function servicios(x: unknown): Servicio[] {
   return x.map((y, i) => {
     const s = objeto(y);
     const nombre = texto(s.nombre, `el nombre del servicio ${i + 1}`, 40, 2);
-    const { minutos, dop, usd } = s;
+    const { minutos, dop } = s;
     if (typeof minutos !== "number" || !Number.isInteger(minutos) || minutos < 5 || minutos > 240)
       throw mal(`La duración de "${nombre}" debe estar entre 5 y 240 minutos.`);
     if (typeof dop !== "number" || !Number.isInteger(dop) || dop < 1 || dop > 100_000)
       throw mal(`Escribe el precio en pesos de "${nombre}", sin decimales.`);
-    if (typeof usd !== "number" || !(usd >= 1 && usd <= 2_000)) throw mal(`El precio en dólares de "${nombre}" debe ser de 1 o más.`);
     let id = String(s.id ?? "");
     if (!/^[a-z0-9-]{1,40}$/.test(id) || ids.has(id)) id = randomUUID();
     ids.add(id);
-    return { id, nombre, minutos, dop, usd: Math.round(usd * 100) / 100 };
+    return { id, nombre, minutos, dop };
   });
 }
 
